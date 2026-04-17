@@ -13,6 +13,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, {
     logger: isProduction ? ["log", "warn", "error"] : ["log", "debug", "warn", "error", "verbose"],
+    bodyParser: false,
   });
 
   // Security

@@ -8,4 +8,6 @@ export const envValidationSchema = Joi.object({
   RATE_LIMIT_TTL: Joi.number().default(60),
   RATE_LIMIT_MAX: Joi.number().default(100),
   DATABASE_URL: Joi.string().required(),
+  BETTER_AUTH_SECRET: Joi.string().min(32).required(),
+  BETTER_AUTH_URL: Joi.string().uri().required(),
 });

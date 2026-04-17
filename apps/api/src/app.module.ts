@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { ThrottlerModule } from "@nestjs/throttler";
+import { AuthModule } from "@thallesp/nestjs-better-auth";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
 import appConfig from "./config/app.config";
@@ -8,6 +9,7 @@ import { envValidationSchema } from "./config/env.validation";
 import { CommonModule } from "./common/common.module";
 import { HealthModule } from "./health/health.module";
 import { DrizzleModule } from "./database/drizzle.module";
+import { auth } from "./auth";
 
 @Module({
   imports: [
@@ -31,6 +33,13 @@ import { DrizzleModule } from "./database/drizzle.module";
     DrizzleModule,
     CommonModule,
     HealthModule,
+    AuthModule.forRoot({
+      auth,
+      bodyParser: {
+        json: { limit: "2mb" },
+        urlencoded: { limit: "2mb", extended: true },
+      },
+    }),
   ],
   controllers: [AppController],
   providers: [AppService],
