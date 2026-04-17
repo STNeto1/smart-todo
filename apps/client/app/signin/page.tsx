@@ -130,7 +130,7 @@ export default function SignInPage() {
                 <FieldDescription className="text-center pt-2">
                   Don&apos;t have an account?{" "}
                   <Link
-                    href={`/register?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+                    href={`/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`}
                     className="text-primary underline-offset-4 hover:underline"
                   >
                     Sign up

@@ -14,7 +14,7 @@ export default function Home() {
   const handleSignOut = () => {
     signOutMutation.mutate(undefined, {
       onSuccess: () => {
-        router.push("/login");
+        router.push("/signin");
       },
     });
   };
