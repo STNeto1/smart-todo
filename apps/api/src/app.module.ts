@@ -7,6 +7,7 @@ import appConfig from "./config/app.config";
 import { envValidationSchema } from "./config/env.validation";
 import { CommonModule } from "./common/common.module";
 import { HealthModule } from "./health/health.module";
+import { DrizzleModule } from "./database/drizzle.module";
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { HealthModule } from "./health/health.module";
         },
       ],
     }),
+    DrizzleModule,
     CommonModule,
     HealthModule,
   ],
