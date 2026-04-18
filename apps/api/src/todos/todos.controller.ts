@@ -14,6 +14,8 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import {
   CreateTodoCommentDto,
   CreateTodoDto,
+  GenerateTodosSyncRequestDto,
+  GenerateTodosSyncResponseDto,
   TodoCommentResponseDto,
   TodoResponseDto,
   UpdateTodoCommentDto,
@@ -73,6 +75,26 @@ export class TodosController {
     @Body() dto: CreateTodoDto,
   ): Promise<TodoResponseDto> {
     return this.todosService.create(session.user.id, dto);
+  }
+
+  @Post("generate-sync")
+  @ApiOperation({
+    summary: "Generate and persist todos synchronously (stubbed)",
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: "Todos generated and saved successfully",
+    type: GenerateTodosSyncResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: "Invalid payload or unavailable models for selected connection",
+  })
+  async generateSync(
+    @Session() session: UserSession,
+    @Body() dto: GenerateTodosSyncRequestDto,
+  ): Promise<GenerateTodosSyncResponseDto> {
+    return this.todosService.generateSync(session.user.id, dto);
   }
 
   @Patch(":id")

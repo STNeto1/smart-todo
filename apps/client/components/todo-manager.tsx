@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  llmConfigControllerListConfigsV1Options,
   todosControllerCreateCommentV1Mutation,
   tagsControllerFindAllV1Options,
+  tagsControllerFindAllV1QueryKey,
   todosControllerCreateV1Mutation,
   todosControllerFindAllV1Options,
   todosControllerFindAllV1QueryKey,
@@ -14,13 +16,14 @@ import {
   todosControllerUpdateCommentV1Mutation,
   todosControllerUpdateV1Mutation,
 } from "@/api/@tanstack/react-query.gen";
+import { client } from "@/api/client.gen";
 import {
   zCreateTodoCommentDto,
   zCreateTodoDto,
   zUpdateTodoCommentDto,
   zUpdateTodoDto,
 } from "@/api/zod.gen";
-import type { TodoResponseDto } from "@/api/types.gen";
+import type { LlmConfigResponseDto, TodoResponseDto } from "@/api/types.gen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,6 +46,22 @@ const MAX_TODO_TITLE_LENGTH = 200;
 const MAX_TODO_COMMENT_LENGTH = 1000;
 
 type GenerationSource = TodoResponseDto["generationSource"];
+
+type ActiveModelsItem = {
+  connectionId: string;
+  provider: "openai" | "anthropic";
+  ok: boolean;
+  models: string[];
+  error?: string;
+};
+
+type GenerateSyncResponse = {
+  mocked: boolean;
+  connectionId: string;
+  provider: "openai" | "anthropic";
+  model: string;
+  todos: TodoResponseDto[];
+};
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -78,6 +97,25 @@ function toggleTagSelection(current: string[], tagId: string): string[] {
 
 export function TodoManager() {
   const queryClient = useQueryClient();
+  const { data: llmConfigs, isLoading: isLoadingLlmConfigs } = useQuery(
+    llmConfigControllerListConfigsV1Options(),
+  );
+  const {
+    data: activeModels,
+    isLoading: isLoadingActiveModels,
+    error: activeModelsQueryError,
+  } = useQuery({
+    queryKey: ["llm", "active-models"],
+    queryFn: async () => {
+      const response = await client.get({ url: "/api/v1/llm/configs/active-models" });
+
+      if (response.error) {
+        throw response.error;
+      }
+
+      return (response.data as ActiveModelsItem[]) ?? [];
+    },
+  });
   const { data: todos, isLoading: isLoadingTodos } = useQuery({
     ...todosControllerFindAllV1Options(),
     // initialData: [],
@@ -96,6 +134,25 @@ export function TodoManager() {
   const createCommentMutation = useMutation(todosControllerCreateCommentV1Mutation());
   const updateCommentMutation = useMutation(todosControllerUpdateCommentV1Mutation());
   const removeCommentMutation = useMutation(todosControllerRemoveCommentV1Mutation());
+  const generateSyncMutation = useMutation({
+    mutationFn: async (payload: {
+      prompt: string;
+      connectionId: string;
+      model: string;
+      count: number;
+    }) => {
+      const response = await client.post({
+        url: "/api/v1/todos/generate-sync",
+        body: payload,
+      });
+
+      if (response.error) {
+        throw response.error;
+      }
+
+      return response.data as GenerateSyncResponse;
+    },
+  });
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
@@ -107,6 +164,10 @@ export function TodoManager() {
   const [editingCommentContent, setEditingCommentContent] = useState("");
   const [editingCommentSource, setEditingCommentSource] = useState<GenerationSource>("manual");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiConnectionId, setAiConnectionId] = useState("");
+  const [aiModel, setAiModel] = useState("");
+  const [aiCount, setAiCount] = useState("3");
 
   const activeError =
     createMutation.error ??
@@ -115,11 +176,20 @@ export function TodoManager() {
     createCommentMutation.error ??
     updateCommentMutation.error ??
     removeCommentMutation.error ??
+    generateSyncMutation.error ??
     null;
+
+  const activeModelsError = activeModelsQueryError ? getErrorMessage(activeModelsQueryError) : null;
 
   const invalidateTodos = async () => {
     await queryClient.invalidateQueries({
       queryKey: todosControllerFindAllV1QueryKey(),
+    });
+  };
+
+  const invalidateTags = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: tagsControllerFindAllV1QueryKey(),
     });
   };
 
@@ -186,6 +256,33 @@ export function TodoManager() {
       inProgress: _todos.length - completed,
     };
   }, [todos]);
+
+  const enabledConnections = useMemo(
+    () => (llmConfigs ?? []).filter((config) => config.isEnabled),
+    [llmConfigs],
+  );
+
+  const activeModelsByConnection = useMemo(() => {
+    return new Map((activeModels ?? []).map((item) => [item.connectionId, item]));
+  }, [activeModels]);
+
+  const selectedConnectionModels = aiConnectionId
+    ? activeModelsByConnection.get(aiConnectionId)?.models ?? []
+    : [];
+  const selectedConnection = aiConnectionId
+    ? enabledConnections.find((connection) => connection.id === aiConnectionId) ?? null
+    : null;
+  const selectedConnectionStatus = aiConnectionId
+    ? activeModelsByConnection.get(aiConnectionId) ?? null
+    : null;
+
+  const canGenerateSync =
+    aiPrompt.trim().length > 0 &&
+    aiConnectionId.length > 0 &&
+    aiModel.length > 0 &&
+    selectedConnectionStatus?.ok === true &&
+    selectedConnectionModels.includes(aiModel) &&
+    !generateSyncMutation.isPending;
 
   const startEditing = (todo: TodoResponseDto) => {
     setEditingId(todo.id);
@@ -318,7 +415,33 @@ export function TodoManager() {
     await invalidateTodos();
   };
 
-  if (isLoadingTodos || isLoadingTags) {
+  const handleConnectionChange = (connectionId: string) => {
+    setAiConnectionId(connectionId);
+    setAiModel("");
+  };
+
+  const handleGenerateSync = async () => {
+    const normalizedPrompt = aiPrompt.trim();
+    const selectedCount = Number.parseInt(aiCount, 10);
+
+    if (!canGenerateSync || Number.isNaN(selectedCount)) {
+      return;
+    }
+
+    setSuccessMessage(null);
+    const response = await generateSyncMutation.mutateAsync({
+      prompt: normalizedPrompt,
+      connectionId: aiConnectionId,
+      model: aiModel,
+      count: selectedCount,
+    });
+
+    setSuccessMessage(`Generated ${response.todos.length} stub todo(s) with ${response.model}`);
+    setAiPrompt("");
+    await Promise.all([invalidateTodos(), invalidateTags()]);
+  };
+
+  if (isLoadingTodos || isLoadingTags || isLoadingLlmConfigs || isLoadingActiveModels) {
     return (
       <Card>
         <CardContent className="p-6">
@@ -458,6 +581,122 @@ export function TodoManager() {
               )}
             </createForm.Field>
           </form>
+
+          <div className="rounded-md border p-4 space-y-3">
+            <h3 className="text-sm font-medium">AI Generate (Stubbed)</h3>
+            <p className="text-muted-foreground text-xs">
+              Creates persisted todos after a 5-second stub delay.
+            </p>
+
+            {activeModelsError && (
+              <Alert variant="destructive">
+                <XCircleIcon className="size-4" />
+                <AlertDescription>{activeModelsError}</AlertDescription>
+              </Alert>
+            )}
+
+            <Textarea
+              value={aiPrompt}
+              onChange={(event) => setAiPrompt(event.target.value)}
+              placeholder="Describe what you need to get done"
+              maxLength={2000}
+              disabled={generateSyncMutation.isPending}
+            />
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="space-y-1.5">
+                <p className="text-muted-foreground text-xs">Connection</p>
+                <Select
+                  value={aiConnectionId}
+                  onValueChange={handleConnectionChange}
+                  disabled={generateSyncMutation.isPending || enabledConnections.length === 0}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select connection">
+                      {selectedConnection?.description}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {enabledConnections.map((connection: LlmConfigResponseDto) => (
+                      <SelectItem key={connection.id} value={connection.id}>
+                        {connection.description}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-muted-foreground text-xs">Model</p>
+                <Select
+                  value={aiModel}
+                  onValueChange={setAiModel}
+                  disabled={
+                    generateSyncMutation.isPending ||
+                    !aiConnectionId ||
+                    selectedConnectionStatus?.ok !== true ||
+                    selectedConnectionModels.length === 0
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select model" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectedConnectionModels.map((modelName) => (
+                      <SelectItem key={modelName} value={modelName}>
+                        {modelName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-muted-foreground text-xs">Count</p>
+                <Select
+                  value={aiCount}
+                  onValueChange={setAiCount}
+                  disabled={generateSyncMutation.isPending}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1</SelectItem>
+                    <SelectItem value="2">2</SelectItem>
+                    <SelectItem value="3">3</SelectItem>
+                    <SelectItem value="4">4</SelectItem>
+                    <SelectItem value="5">5</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {aiConnectionId && selectedConnectionStatus?.ok === false && (
+              <p className="text-destructive text-xs">
+                Cannot generate for this connection: {selectedConnectionStatus.error ?? "Unable to list models"}
+              </p>
+            )}
+
+            {enabledConnections.length === 0 && (
+              <p className="text-muted-foreground text-xs">
+                No enabled AI connections. Add one in Settings - AI.
+              </p>
+            )}
+
+            <div className="flex justify-end">
+              <Button onClick={handleGenerateSync} disabled={!canGenerateSync}>
+                {generateSyncMutation.isPending ? (
+                  <>
+                    <Spinner className="mr-2 size-4" />
+                    Generating...
+                  </>
+                ) : (
+                  "Generate Todos"
+                )}
+              </Button>
+            </div>
+          </div>
 
           <div className="space-y-3">
             {_todos.length === 0 ? (

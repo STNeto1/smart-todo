@@ -104,3 +104,30 @@ export class LLMConfigParamsDto {
   @IsUUID()
   id: string;
 }
+
+export class LLMActiveModelsItemDto {
+  @ApiProperty({
+    description: "LLM configuration ID",
+  })
+  connectionId: string;
+
+  @ApiProperty({ enum: LLMProvider })
+  provider: LLMProvider;
+
+  @ApiProperty({
+    description: "Whether models were fetched successfully",
+  })
+  ok: boolean;
+
+  @ApiProperty({
+    description: "Available model identifiers",
+    type: [String],
+  })
+  models: string[];
+
+  @ApiProperty({
+    description: "Error message when model fetch failed",
+    required: false,
+  })
+  error?: string;
+}

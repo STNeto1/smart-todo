@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException, Inject, BadRequestException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { DrizzleAsyncProvider } from "../database/drizzle.provider";
 import { llmConfig } from "../database/schema";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "../database/schema";
 import {
   CreateLLMConfigDto,
+  LLMActiveModelsItemDto,
   UpdateLLMConfigDto,
   LLMConfigResponseDto,
   LLMProvider,
@@ -30,6 +31,66 @@ export class LLMConfigService {
 
   private decryptApiKey(encryptedKey: string): string {
     return EncryptionUtil.decrypt(encryptedKey, this.encryptionKey);
+  }
+
+  private parseProviderModelIds(payload: unknown): string[] {
+    if (typeof payload !== "object" || payload === null || !("data" in payload)) {
+      return [];
+    }
+
+    const data = (payload as { data?: unknown }).data;
+    if (!Array.isArray(data)) {
+      return [];
+    }
+
+    const modelIds = data
+      .map((item) => (typeof item === "object" && item !== null ? item : null))
+      .map((item) => (item && "id" in item ? (item as { id?: unknown }).id : null))
+      .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+      .map((id) => id.trim());
+
+    return [...new Set(modelIds)];
+  }
+
+  private async listProviderModels(provider: LLMProvider, apiKey: string): Promise<string[]> {
+    try {
+      if (provider === LLMProvider.OPENAI) {
+        const response = await fetch("https://api.openai.com/v1/models", {
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`OpenAI API returned ${response.status}`);
+        }
+
+        const payload = await response.json();
+        return this.parseProviderModelIds(payload);
+      }
+
+      if (provider === LLMProvider.ANTHROPIC) {
+        const response = await fetch("https://api.anthropic.com/v1/models", {
+          headers: {
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`Anthropic API returned ${response.status}`);
+        }
+
+        const payload = await response.json();
+        return this.parseProviderModelIds(payload);
+      }
+
+      return [];
+    } catch (error) {
+      throw new BadRequestException(
+        `Failed to list models for ${provider}: ${error instanceof Error ? error.message : "Unknown error"}`,
+      );
+    }
   }
 
   private async testConnection(provider: LLMProvider, apiKey: string): Promise<void> {
@@ -90,9 +151,74 @@ export class LLMConfigService {
     const result = await this.db
       .select()
       .from(llmConfig)
-      .where(eq(llmConfig.userId, userId));
+      .where(eq(llmConfig.userId, userId))
+      .orderBy(desc(llmConfig.updatedAt));
 
     return result.map((config) => this.toResponseDto(config));
+  }
+
+  async getEnabledConfigOrThrow(userId: string, configId: string): Promise<typeof llmConfig.$inferSelect> {
+    const config = await this.findOwnedConfigOrThrow(userId, configId);
+
+    if (!config.isEnabled) {
+      throw new BadRequestException("LLM connection is disabled");
+    }
+
+    return config;
+  }
+
+  async listModelsForConnection(userId: string, configId: string): Promise<string[]> {
+    const config = await this.getEnabledConfigOrThrow(userId, configId);
+    const decryptedApiKey = this.decryptApiKey(config.apiKey);
+    const models = await this.listProviderModels(config.provider as LLMProvider, decryptedApiKey);
+
+    if (models.length === 0) {
+      throw new BadRequestException("No models available for this connection");
+    }
+
+    return models;
+  }
+
+  async listActiveConfigsWithModels(userId: string): Promise<LLMActiveModelsItemDto[]> {
+    const enabledConfigs = await this.db
+      .select()
+      .from(llmConfig)
+      .where(and(eq(llmConfig.userId, userId), eq(llmConfig.isEnabled, true)))
+      .orderBy(desc(llmConfig.updatedAt));
+
+    return Promise.all(
+      enabledConfigs.map(async (config) => {
+        try {
+          const decryptedApiKey = this.decryptApiKey(config.apiKey);
+          const models = await this.listProviderModels(config.provider as LLMProvider, decryptedApiKey);
+
+          if (models.length === 0) {
+            return {
+              connectionId: config.id,
+              provider: config.provider as LLMProvider,
+              ok: false,
+              models: [],
+              error: "No models available for this connection",
+            } satisfies LLMActiveModelsItemDto;
+          }
+
+          return {
+            connectionId: config.id,
+            provider: config.provider as LLMProvider,
+            ok: true,
+            models,
+          } satisfies LLMActiveModelsItemDto;
+        } catch (error) {
+          return {
+            connectionId: config.id,
+            provider: config.provider as LLMProvider,
+            ok: false,
+            models: [],
+            error: error instanceof Error ? error.message : "Unable to fetch models",
+          } satisfies LLMActiveModelsItemDto;
+        }
+      }),
+    );
   }
 
   async getConfig(userId: string, configId: string): Promise<LLMConfigResponseDto> {

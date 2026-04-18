@@ -4,9 +4,13 @@ import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { DrizzleAsyncProvider } from "../database/drizzle.provider";
 import { tag, todo, todoComment, todoTag } from "../database/schema";
 import * as schema from "../database/schema";
+import { LLMConfigService } from "../llm/llm-config.service";
+import { LLMProvider } from "../llm/dto/llm-config.dto";
 import {
   CreateTodoCommentDto,
   CreateTodoDto,
+  GenerateTodosSyncRequestDto,
+  GenerateTodosSyncResponseDto,
   TodoGenerationSource,
   TodoCommentResponseDto,
   TodoResponseDto,
@@ -17,7 +21,10 @@ import {
 
 @Injectable()
 export class TodosService {
-  constructor(@Inject(DrizzleAsyncProvider) private db: LibSQLDatabase<typeof schema>) {}
+  constructor(
+    @Inject(DrizzleAsyncProvider) private db: LibSQLDatabase<typeof schema>,
+    private readonly llmConfigService: LLMConfigService,
+  ) {}
 
   private normalizeTitle(title: string): string {
     const normalized = title.trim();
@@ -48,6 +55,98 @@ export class TodosService {
       throw new BadRequestException("Comment content cannot be empty");
     }
     return normalized;
+  }
+
+  private normalizePrompt(prompt: string): string {
+    const normalized = prompt.trim();
+    if (!normalized) {
+      throw new BadRequestException("Prompt cannot be empty");
+    }
+    return normalized;
+  }
+
+  private normalizeModel(model: string): string {
+    const normalized = model.trim();
+    if (!normalized) {
+      throw new BadRequestException("Model is required");
+    }
+    return normalized;
+  }
+
+  private normalizeTagName(name: string): string {
+    const normalized = name.trim();
+
+    if (!normalized) {
+      throw new BadRequestException("Tag name cannot be empty");
+    }
+
+    if (normalized.length > 50) {
+      throw new BadRequestException("Tag name cannot exceed 50 characters");
+    }
+
+    return normalized;
+  }
+
+  private toStubTitle(prompt: string, index: number, count: number): string {
+    const compactPrompt = prompt.replace(/\s+/g, " ").trim();
+    const suffix = count > 1 ? ` (${index + 1}/${count})` : "";
+    const base = `(STUB) ${compactPrompt}`;
+    const maxLength = 200;
+    const allowedBaseLength = Math.max(1, maxLength - suffix.length);
+    const trimmedBase = base.slice(0, allowedBaseLength).trimEnd();
+    return `${trimmedBase}${suffix}`;
+  }
+
+  private extractPromptTagNames(prompt: string): string[] {
+    const hashtagPattern = /#([a-zA-Z0-9_-]{1,50})/g;
+    const matches = [...prompt.matchAll(hashtagPattern)].map((match) => match[1]);
+    const normalized = matches.map((name) => this.normalizeTagName(name));
+    return [...new Set(normalized)].slice(0, 5);
+  }
+
+  private buildStubTagName(): string {
+    return this.normalizeTagName(`stub-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`);
+  }
+
+  private async resolveTagsByName(userId: string, tagNames: string[]): Promise<TodoTagResponseDto[]> {
+    if (tagNames.length === 0) {
+      return [];
+    }
+
+    const uniqueNames = [...new Set(tagNames.map((name) => this.normalizeTagName(name)))];
+
+    const existing = await this.db
+      .select({ id: tag.id, name: tag.name })
+      .from(tag)
+      .where(and(eq(tag.userId, userId), inArray(tag.name, uniqueNames)));
+
+    const existingByName = new Map(existing.map((item) => [item.name, item]));
+    const now = new Date();
+
+    for (const name of uniqueNames) {
+      if (existingByName.has(name)) {
+        continue;
+      }
+
+      const id = crypto.randomUUID();
+      await this.db.insert(tag).values({
+        id,
+        userId,
+        name,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      existingByName.set(name, { id, name });
+    }
+
+    return uniqueNames
+      .map((name) => existingByName.get(name))
+      .filter((item): item is TodoTagResponseDto => Boolean(item));
+  }
+
+  private async sleep(ms: number): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   private async validateAndResolveTags(
@@ -232,6 +331,76 @@ export class TodosService {
       comments: [],
       createdAt: now,
       updatedAt: now,
+    };
+  }
+
+  async generateSync(
+    userId: string,
+    dto: GenerateTodosSyncRequestDto,
+  ): Promise<GenerateTodosSyncResponseDto> {
+    const prompt = this.normalizePrompt(dto.prompt);
+    const model = this.normalizeModel(dto.model);
+    const count = dto.count ?? 3;
+
+    const connection = await this.llmConfigService.getEnabledConfigOrThrow(userId, dto.connectionId);
+    const availableModels = await this.llmConfigService.listModelsForConnection(userId, dto.connectionId);
+
+    if (!availableModels.includes(model)) {
+      throw new BadRequestException("Selected model is not available for this connection");
+    }
+
+    await this.sleep(5000);
+
+    const generatedTagNames = [this.buildStubTagName(), ...this.extractPromptTagNames(prompt)];
+    const resolvedTags = await this.resolveTagsByName(userId, generatedTagNames);
+
+    const todos: TodoResponseDto[] = [];
+    await this.db.transaction(async (tx) => {
+      for (let index = 0; index < count; index += 1) {
+        const id = crypto.randomUUID();
+        const now = new Date();
+        const title = this.toStubTitle(prompt, index, count);
+
+        await tx.insert(todo).values({
+          id,
+          userId,
+          title,
+          isCompleted: false,
+          generationSource: TodoGenerationSource.AI,
+          createdAt: now,
+          updatedAt: now,
+        });
+
+        if (resolvedTags.length > 0) {
+          await tx.insert(todoTag).values(
+            resolvedTags.map((resolvedTag) => ({
+              id: crypto.randomUUID(),
+              todoId: id,
+              tagId: resolvedTag.id,
+              createdAt: now,
+            })),
+          );
+        }
+
+        todos.push({
+          id,
+          title,
+          isCompleted: false,
+          generationSource: TodoGenerationSource.AI,
+          tags: resolvedTags,
+          comments: [],
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+
+    return {
+      mocked: true,
+      connectionId: dto.connectionId,
+      provider: connection.provider as LLMProvider,
+      model,
+      todos,
     };
   }
 

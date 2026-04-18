@@ -16,6 +16,7 @@ import {
   CreateLLMConfigDto,
   UpdateLLMConfigDto,
   LLMConfigResponseDto,
+  LLMActiveModelsItemDto,
   LLMConfigParamsDto,
   LLMProvider,
   OPENAI_MODELS,
@@ -57,6 +58,41 @@ export class LLMConfigController {
         default: DEFAULT_MODELS[LLMProvider.ANTHROPIC],
       },
     };
+  }
+
+  @Get("active-models")
+  @ApiOperation({ summary: "Get available models for all enabled connections" })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: "Returns model availability for each enabled connection",
+    type: LLMActiveModelsItemDto,
+    isArray: true,
+  })
+  async listActiveModels(@Session() session: UserSession): Promise<LLMActiveModelsItemDto[]> {
+    return this.llmConfigService.listActiveConfigsWithModels(session.user.id);
+  }
+
+  @Get(":id/models")
+  @ApiOperation({ summary: "Get available models for one connection" })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: "Returns available models for the selected connection",
+    type: String,
+    isArray: true,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: "Connection is disabled or no models are available",
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: "LLM configuration not found",
+  })
+  async getConnectionModels(
+    @Session() session: UserSession,
+    @Param() params: LLMConfigParamsDto,
+  ): Promise<string[]> {
+    return this.llmConfigService.listModelsForConnection(session.user.id, params.id);
   }
 
   @Get(":id")

@@ -5,11 +5,16 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
+  IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from "class-validator";
+import { LLMProvider } from "../../llm/dto/llm-config.dto";
 
 export enum TodoGenerationSource {
   MANUAL = "manual",
@@ -185,4 +190,69 @@ export class TodoResponseDto {
 
   @ApiProperty()
   updatedAt: Date;
+}
+
+export class GenerateTodosSyncRequestDto {
+  @ApiProperty({
+    description: "Prompt used to generate todos",
+    example: "Plan launch prep for next week",
+    maxLength: 2000,
+  })
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  prompt: string;
+
+  @ApiProperty({
+    description: "Selected LLM connection ID",
+    example: "3e17b9dc-a988-4cf6-82fd-0e7f31cc18dc",
+  })
+  @IsUUID()
+  connectionId: string;
+
+  @ApiProperty({
+    description: "Model name selected from the connection's available models",
+    example: "gpt-4o-mini",
+  })
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  model: string;
+
+  @ApiProperty({
+    description: "Number of todos to generate",
+    required: false,
+    minimum: 1,
+    maximum: 10,
+    example: 3,
+  })
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  @IsOptional()
+  count?: number;
+}
+
+export class GenerateTodosSyncResponseDto {
+  @ApiProperty({
+    description: "Indicates the generation was stubbed",
+    example: true,
+  })
+  mocked: boolean;
+
+  @ApiProperty({
+    description: "Selected LLM connection ID",
+  })
+  connectionId: string;
+
+  @ApiProperty({ enum: LLMProvider })
+  provider: LLMProvider;
+
+  @ApiProperty()
+  model: string;
+
+  @ApiProperty({ type: [TodoResponseDto] })
+  todos: TodoResponseDto[];
 }
