@@ -11,7 +11,14 @@ import {
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
-import { CreateTodoDto, TodoResponseDto, UpdateTodoDto } from "./dto/todo.dto";
+import {
+  CreateTodoCommentDto,
+  CreateTodoDto,
+  TodoCommentResponseDto,
+  TodoResponseDto,
+  UpdateTodoCommentDto,
+  UpdateTodoDto,
+} from "./dto/todo.dto";
 import { TodosService } from "./todos.service";
 
 @ApiTags("Todos")
@@ -104,5 +111,71 @@ export class TodosController {
   })
   async remove(@Session() session: UserSession, @Param("id") id: string): Promise<void> {
     return this.todosService.remove(session.user.id, id);
+  }
+
+  @Post(":id/comments")
+  @ApiOperation({ summary: "Create a todo comment" })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: "Comment created successfully",
+    type: TodoCommentResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: "Todo not found",
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: "Invalid comment payload",
+  })
+  async createComment(
+    @Session() session: UserSession,
+    @Param("id") id: string,
+    @Body() dto: CreateTodoCommentDto,
+  ): Promise<TodoCommentResponseDto> {
+    return this.todosService.createComment(session.user.id, id, dto);
+  }
+
+  @Patch(":id/comments/:commentId")
+  @ApiOperation({ summary: "Update a todo comment" })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: "Comment updated successfully",
+    type: TodoCommentResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: "Comment not found",
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: "Invalid comment payload",
+  })
+  async updateComment(
+    @Session() session: UserSession,
+    @Param("id") id: string,
+    @Param("commentId") commentId: string,
+    @Body() dto: UpdateTodoCommentDto,
+  ): Promise<TodoCommentResponseDto> {
+    return this.todosService.updateComment(session.user.id, id, commentId, dto);
+  }
+
+  @Delete(":id/comments/:commentId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: "Delete a todo comment" })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: "Comment deleted successfully",
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: "Comment not found",
+  })
+  async removeComment(
+    @Session() session: UserSession,
+    @Param("id") id: string,
+    @Param("commentId") commentId: string,
+  ): Promise<void> {
+    return this.todosService.removeComment(session.user.id, id, commentId);
   }
 }

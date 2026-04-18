@@ -158,6 +158,33 @@ export const todoTag = sqliteTable(
   ],
 );
 
+export const todoComment = sqliteTable(
+  "todo_comment",
+  {
+    id: text("id").primaryKey(),
+    todoId: text("todo_id")
+      .notNull()
+      .references(() => todo.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    generationSource: text("generation_source", {
+      enum: generationSourceValues,
+    })
+      .default("manual")
+      .notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("todo_comment_todoId_idx").on(table.todoId),
+    index("todo_comment_createdAt_idx").on(table.createdAt),
+  ],
+);
+
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
@@ -192,6 +219,7 @@ export const todoRelations = relations(todo, ({ one, many }) => ({
     references: [user.id],
   }),
   todoTags: many(todoTag),
+  comments: many(todoComment),
 }));
 
 export const todoTagRelations = relations(todoTag, ({ one }) => ({
@@ -202,6 +230,13 @@ export const todoTagRelations = relations(todoTag, ({ one }) => ({
   tag: one(tag, {
     fields: [todoTag.tagId],
     references: [tag.id],
+  }),
+}));
+
+export const todoCommentRelations = relations(todoComment, ({ one }) => ({
+  todo: one(todo, {
+    fields: [todoComment.todoId],
+    references: [todo.id],
   }),
 }));
 

@@ -1,14 +1,17 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { DrizzleAsyncProvider } from "../database/drizzle.provider";
-import { tag, todo, todoTag } from "../database/schema";
+import { tag, todo, todoComment, todoTag } from "../database/schema";
 import * as schema from "../database/schema";
 import {
+  CreateTodoCommentDto,
   CreateTodoDto,
   TodoGenerationSource,
+  TodoCommentResponseDto,
   TodoResponseDto,
   TodoTagResponseDto,
+  UpdateTodoCommentDto,
   UpdateTodoDto,
 } from "./dto/todo.dto";
 
@@ -36,6 +39,14 @@ export class TodosService {
       throw new BadRequestException("Duplicate tag IDs are not allowed");
     }
 
+    return normalized;
+  }
+
+  private normalizeCommentContent(content: string): string {
+    const normalized = content.trim();
+    if (!normalized) {
+      throw new BadRequestException("Comment content cannot be empty");
+    }
     return normalized;
   }
 
@@ -95,9 +106,44 @@ export class TodosService {
     return tagsByTodo;
   }
 
+  private toCommentResponseDto(record: typeof todoComment.$inferSelect): TodoCommentResponseDto {
+    return {
+      id: record.id,
+      content: record.content,
+      generationSource: record.generationSource as TodoGenerationSource,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+    };
+  }
+
+  private async getCommentsForTodoIds(
+    todoIds: string[],
+  ): Promise<Map<string, TodoCommentResponseDto[]>> {
+    const commentsByTodo = new Map<string, TodoCommentResponseDto[]>();
+
+    if (todoIds.length === 0) {
+      return commentsByTodo;
+    }
+
+    const rows = await this.db
+      .select()
+      .from(todoComment)
+      .where(inArray(todoComment.todoId, todoIds))
+      .orderBy(asc(todoComment.createdAt));
+
+    for (const row of rows) {
+      const current = commentsByTodo.get(row.todoId) ?? [];
+      current.push(this.toCommentResponseDto(row));
+      commentsByTodo.set(row.todoId, current);
+    }
+
+    return commentsByTodo;
+  }
+
   private toResponseDto(
     record: typeof todo.$inferSelect,
     tags: TodoTagResponseDto[],
+    comments: TodoCommentResponseDto[],
   ): TodoResponseDto {
     return {
       id: record.id,
@@ -105,6 +151,7 @@ export class TodosService {
       isCompleted: record.isCompleted,
       generationSource: record.generationSource as TodoGenerationSource,
       tags,
+      comments,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     };
@@ -118,8 +165,15 @@ export class TodosService {
       .orderBy(desc(todo.createdAt));
 
     const tagsByTodo = await this.getTagsForTodoIds(records.map((record) => record.id));
+    const commentsByTodo = await this.getCommentsForTodoIds(records.map((record) => record.id));
 
-    return records.map((record) => this.toResponseDto(record, tagsByTodo.get(record.id) ?? []));
+    return records.map((record) =>
+      this.toResponseDto(
+        record,
+        tagsByTodo.get(record.id) ?? [],
+        commentsByTodo.get(record.id) ?? [],
+      ),
+    );
   }
 
   async findOne(userId: string, id: string): Promise<TodoResponseDto> {
@@ -134,7 +188,8 @@ export class TodosService {
     }
 
     const tagsByTodo = await this.getTagsForTodoIds([id]);
-    return this.toResponseDto(result[0], tagsByTodo.get(id) ?? []);
+    const commentsByTodo = await this.getCommentsForTodoIds([id]);
+    return this.toResponseDto(result[0], tagsByTodo.get(id) ?? [], commentsByTodo.get(id) ?? []);
   }
 
   async create(userId: string, dto: CreateTodoDto): Promise<TodoResponseDto> {
@@ -174,6 +229,7 @@ export class TodosService {
       isCompleted: false,
       generationSource,
       tags: resolvedTags,
+      comments: [],
       createdAt: now,
       updatedAt: now,
     };
@@ -246,8 +302,9 @@ export class TodosService {
     } as typeof todo.$inferSelect;
 
     const tags = resolvedTags ?? (await this.getTagsForTodoIds([id])).get(id) ?? [];
+    const comments = (await this.getCommentsForTodoIds([id])).get(id) ?? [];
 
-    return this.toResponseDto(updatedRecord, tags);
+    return this.toResponseDto(updatedRecord, tags, comments);
   }
 
   async remove(userId: string, id: string): Promise<void> {
@@ -262,5 +319,116 @@ export class TodosService {
     }
 
     await this.db.delete(todo).where(and(eq(todo.id, id), eq(todo.userId, userId)));
+  }
+
+  async createComment(
+    userId: string,
+    todoId: string,
+    dto: CreateTodoCommentDto,
+  ): Promise<TodoCommentResponseDto> {
+    const parentTodo = await this.db
+      .select({ id: todo.id })
+      .from(todo)
+      .where(and(eq(todo.id, todoId), eq(todo.userId, userId)))
+      .limit(1);
+
+    if (parentTodo.length === 0) {
+      throw new NotFoundException("Todo not found");
+    }
+
+    const content = this.normalizeCommentContent(dto.content);
+    const generationSource = dto.generationSource ?? TodoGenerationSource.MANUAL;
+    const id = crypto.randomUUID();
+    const now = new Date();
+
+    await this.db.insert(todoComment).values({
+      id,
+      todoId,
+      content,
+      generationSource,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return {
+      id,
+      content,
+      generationSource,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  async updateComment(
+    userId: string,
+    todoId: string,
+    commentId: string,
+    dto: UpdateTodoCommentDto,
+  ): Promise<TodoCommentResponseDto> {
+    const current = await this.db
+      .select({
+        id: todoComment.id,
+        todoId: todoComment.todoId,
+        content: todoComment.content,
+        generationSource: todoComment.generationSource,
+        createdAt: todoComment.createdAt,
+        updatedAt: todoComment.updatedAt,
+      })
+      .from(todoComment)
+      .innerJoin(todo, eq(todoComment.todoId, todo.id))
+      .where(
+        and(eq(todoComment.id, commentId), eq(todoComment.todoId, todoId), eq(todo.userId, userId)),
+      )
+      .limit(1);
+
+    if (current.length === 0) {
+      throw new NotFoundException("Comment not found");
+    }
+
+    const updateData: Partial<typeof todoComment.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+
+    if (dto.content !== undefined) {
+      updateData.content = this.normalizeCommentContent(dto.content);
+    }
+
+    if (dto.generationSource !== undefined) {
+      updateData.generationSource = dto.generationSource;
+    }
+
+    await this.db
+      .update(todoComment)
+      .set(updateData)
+      .where(and(eq(todoComment.id, commentId), eq(todoComment.todoId, todoId)));
+
+    const updated = {
+      ...current[0],
+      ...updateData,
+      content: updateData.content ?? current[0].content,
+      generationSource: updateData.generationSource ?? current[0].generationSource,
+      updatedAt: updateData.updatedAt ?? current[0].updatedAt,
+    } as typeof todoComment.$inferSelect;
+
+    return this.toCommentResponseDto(updated);
+  }
+
+  async removeComment(userId: string, todoId: string, commentId: string): Promise<void> {
+    const existing = await this.db
+      .select({ id: todoComment.id })
+      .from(todoComment)
+      .innerJoin(todo, eq(todoComment.todoId, todo.id))
+      .where(
+        and(eq(todoComment.id, commentId), eq(todoComment.todoId, todoId), eq(todo.userId, userId)),
+      )
+      .limit(1);
+
+    if (existing.length === 0) {
+      throw new NotFoundException("Comment not found");
+    }
+
+    await this.db
+      .delete(todoComment)
+      .where(and(eq(todoComment.id, commentId), eq(todoComment.todoId, todoId)));
   }
 }

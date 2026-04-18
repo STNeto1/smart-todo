@@ -35,6 +35,9 @@ import type {
   TagsControllerUpdateV1Data,
   TagsControllerUpdateV1Errors,
   TagsControllerUpdateV1Responses,
+  TodosControllerCreateCommentV1Data,
+  TodosControllerCreateCommentV1Errors,
+  TodosControllerCreateCommentV1Responses,
   TodosControllerCreateV1Data,
   TodosControllerCreateV1Errors,
   TodosControllerCreateV1Responses,
@@ -43,9 +46,15 @@ import type {
   TodosControllerFindOneV1Data,
   TodosControllerFindOneV1Errors,
   TodosControllerFindOneV1Responses,
+  TodosControllerRemoveCommentV1Data,
+  TodosControllerRemoveCommentV1Errors,
+  TodosControllerRemoveCommentV1Responses,
   TodosControllerRemoveV1Data,
   TodosControllerRemoveV1Errors,
   TodosControllerRemoveV1Responses,
+  TodosControllerUpdateCommentV1Data,
+  TodosControllerUpdateCommentV1Errors,
+  TodosControllerUpdateCommentV1Responses,
   TodosControllerUpdateV1Data,
   TodosControllerUpdateV1Errors,
   TodosControllerUpdateV1Responses,
@@ -331,6 +340,62 @@ export const todosControllerUpdateV1 = <ThrowOnError extends boolean = false>(
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/todos/{id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Create a todo comment
+ */
+export const todosControllerCreateCommentV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerCreateCommentV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    TodosControllerCreateCommentV1Responses,
+    TodosControllerCreateCommentV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/{id}/comments",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Delete a todo comment
+ */
+export const todosControllerRemoveCommentV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerRemoveCommentV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).delete<
+    TodosControllerRemoveCommentV1Responses,
+    TodosControllerRemoveCommentV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/{id}/comments/{commentId}",
+    ...options,
+  });
+
+/**
+ * Update a todo comment
+ */
+export const todosControllerUpdateCommentV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerUpdateCommentV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).patch<
+    TodosControllerUpdateCommentV1Responses,
+    TodosControllerUpdateCommentV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/{id}/comments/{commentId}",
     ...options,
     headers: {
       "Content-Type": "application/json",

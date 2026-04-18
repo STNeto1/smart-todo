@@ -99,6 +99,68 @@ export class TodoTagResponseDto {
   name: string;
 }
 
+export class TodoCommentResponseDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  content: string;
+
+  @ApiProperty({ enum: TodoGenerationSource })
+  generationSource: TodoGenerationSource;
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiProperty()
+  updatedAt: Date;
+}
+
+export class CreateTodoCommentDto {
+  @ApiProperty({
+    description: "Comment content",
+    example: "Need this done before Friday",
+    maxLength: 1000,
+  })
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  content: string;
+
+  @ApiPropertyOptional({
+    description: "Source of generation for this comment",
+    enum: TodoGenerationSource,
+    example: TodoGenerationSource.MANUAL,
+  })
+  @IsEnum(TodoGenerationSource)
+  @IsOptional()
+  generationSource?: TodoGenerationSource;
+}
+
+export class UpdateTodoCommentDto {
+  @ApiPropertyOptional({
+    description: "Comment content",
+    example: "Need this done before Friday",
+    maxLength: 1000,
+  })
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  @IsOptional()
+  content?: string;
+
+  @ApiPropertyOptional({
+    description: "Source of generation for this comment",
+    enum: TodoGenerationSource,
+    example: TodoGenerationSource.AI,
+  })
+  @IsEnum(TodoGenerationSource)
+  @IsOptional()
+  generationSource?: TodoGenerationSource;
+}
+
 export class TodoResponseDto {
   @ApiProperty()
   id: string;
@@ -114,6 +176,9 @@ export class TodoResponseDto {
 
   @ApiProperty({ type: [TodoTagResponseDto] })
   tags: TodoTagResponseDto[];
+
+  @ApiProperty({ type: [TodoCommentResponseDto] })
+  comments: TodoCommentResponseDto[];
 
   @ApiProperty()
   createdAt: Date;

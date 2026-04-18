@@ -17,10 +17,13 @@ import {
   tagsControllerFindOneV1,
   tagsControllerRemoveV1,
   tagsControllerUpdateV1,
+  todosControllerCreateCommentV1,
   todosControllerCreateV1,
   todosControllerFindAllV1,
   todosControllerFindOneV1,
+  todosControllerRemoveCommentV1,
   todosControllerRemoveV1,
+  todosControllerUpdateCommentV1,
   todosControllerUpdateV1,
 } from "../sdk.gen";
 import type {
@@ -47,14 +50,20 @@ import type {
   TagsControllerRemoveV1Response,
   TagsControllerUpdateV1Data,
   TagsControllerUpdateV1Response,
+  TodosControllerCreateCommentV1Data,
+  TodosControllerCreateCommentV1Response,
   TodosControllerCreateV1Data,
   TodosControllerCreateV1Response,
   TodosControllerFindAllV1Data,
   TodosControllerFindAllV1Response,
   TodosControllerFindOneV1Data,
   TodosControllerFindOneV1Response,
+  TodosControllerRemoveCommentV1Data,
+  TodosControllerRemoveCommentV1Response,
   TodosControllerRemoveV1Data,
   TodosControllerRemoveV1Response,
+  TodosControllerUpdateCommentV1Data,
+  TodosControllerUpdateCommentV1Response,
   TodosControllerUpdateV1Data,
   TodosControllerUpdateV1Response,
 } from "../types.gen";
@@ -526,6 +535,87 @@ export const todosControllerUpdateV1Mutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await todosControllerUpdateV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Create a todo comment
+ */
+export const todosControllerCreateCommentV1Mutation = (
+  options?: Partial<Options<TodosControllerCreateCommentV1Data>>,
+): UseMutationOptions<
+  TodosControllerCreateCommentV1Response,
+  DefaultError,
+  Options<TodosControllerCreateCommentV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerCreateCommentV1Response,
+    DefaultError,
+    Options<TodosControllerCreateCommentV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerCreateCommentV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Delete a todo comment
+ */
+export const todosControllerRemoveCommentV1Mutation = (
+  options?: Partial<Options<TodosControllerRemoveCommentV1Data>>,
+): UseMutationOptions<
+  TodosControllerRemoveCommentV1Response,
+  DefaultError,
+  Options<TodosControllerRemoveCommentV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerRemoveCommentV1Response,
+    DefaultError,
+    Options<TodosControllerRemoveCommentV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerRemoveCommentV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Update a todo comment
+ */
+export const todosControllerUpdateCommentV1Mutation = (
+  options?: Partial<Options<TodosControllerUpdateCommentV1Data>>,
+): UseMutationOptions<
+  TodosControllerUpdateCommentV1Response,
+  DefaultError,
+  Options<TodosControllerUpdateCommentV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerUpdateCommentV1Response,
+    DefaultError,
+    Options<TodosControllerUpdateCommentV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerUpdateCommentV1({
         ...options,
         ...fnOptions,
         throwOnError: true,

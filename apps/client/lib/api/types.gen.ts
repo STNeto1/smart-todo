@@ -81,12 +81,21 @@ export type TodoTagResponseDto = {
   name: string;
 };
 
+export type TodoCommentResponseDto = {
+  id: string;
+  content: string;
+  generationSource: "manual" | "ai";
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type TodoResponseDto = {
   id: string;
   title: string;
   isCompleted: boolean;
   generationSource: "manual" | "ai";
   tags: Array<TodoTagResponseDto>;
+  comments: Array<TodoCommentResponseDto>;
   createdAt: string;
   updatedAt: string;
 };
@@ -123,6 +132,28 @@ export type UpdateTodoDto = {
    * Replaces all associated tags with this list
    */
   tagIds?: Array<string>;
+};
+
+export type CreateTodoCommentDto = {
+  /**
+   * Comment content
+   */
+  content: string;
+  /**
+   * Source of generation for this comment
+   */
+  generationSource?: "manual" | "ai";
+};
+
+export type UpdateTodoCommentDto = {
+  /**
+   * Comment content
+   */
+  content?: string;
+  /**
+   * Source of generation for this comment
+   */
+  generationSource?: "manual" | "ai";
 };
 
 export type AppControllerGetHelloV1Data = {
@@ -559,3 +590,91 @@ export type TodosControllerUpdateV1Responses = {
 
 export type TodosControllerUpdateV1Response =
   TodosControllerUpdateV1Responses[keyof TodosControllerUpdateV1Responses];
+
+export type TodosControllerCreateCommentV1Data = {
+  body: CreateTodoCommentDto;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/todos/{id}/comments";
+};
+
+export type TodosControllerCreateCommentV1Errors = {
+  /**
+   * Invalid comment payload
+   */
+  400: unknown;
+  /**
+   * Todo not found
+   */
+  404: unknown;
+};
+
+export type TodosControllerCreateCommentV1Responses = {
+  /**
+   * Comment created successfully
+   */
+  201: TodoCommentResponseDto;
+};
+
+export type TodosControllerCreateCommentV1Response =
+  TodosControllerCreateCommentV1Responses[keyof TodosControllerCreateCommentV1Responses];
+
+export type TodosControllerRemoveCommentV1Data = {
+  body?: never;
+  path: {
+    id: string;
+    commentId: string;
+  };
+  query?: never;
+  url: "/api/v1/todos/{id}/comments/{commentId}";
+};
+
+export type TodosControllerRemoveCommentV1Errors = {
+  /**
+   * Comment not found
+   */
+  404: unknown;
+};
+
+export type TodosControllerRemoveCommentV1Responses = {
+  /**
+   * Comment deleted successfully
+   */
+  204: void;
+};
+
+export type TodosControllerRemoveCommentV1Response =
+  TodosControllerRemoveCommentV1Responses[keyof TodosControllerRemoveCommentV1Responses];
+
+export type TodosControllerUpdateCommentV1Data = {
+  body: UpdateTodoCommentDto;
+  path: {
+    id: string;
+    commentId: string;
+  };
+  query?: never;
+  url: "/api/v1/todos/{id}/comments/{commentId}";
+};
+
+export type TodosControllerUpdateCommentV1Errors = {
+  /**
+   * Invalid comment payload
+   */
+  400: unknown;
+  /**
+   * Comment not found
+   */
+  404: unknown;
+};
+
+export type TodosControllerUpdateCommentV1Responses = {
+  /**
+   * Comment updated successfully
+   */
+  200: TodoCommentResponseDto;
+};
+
+export type TodosControllerUpdateCommentV1Response =
+  TodosControllerUpdateCommentV1Responses[keyof TodosControllerUpdateCommentV1Responses];

@@ -46,12 +46,21 @@ export const zTodoTagResponseDto = z.object({
   name: z.string(),
 });
 
+export const zTodoCommentResponseDto = z.object({
+  id: z.string(),
+  content: z.string(),
+  generationSource: z.enum(["manual", "ai"]),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
 export const zTodoResponseDto = z.object({
   id: z.string(),
   title: z.string(),
   isCompleted: z.boolean(),
   generationSource: z.enum(["manual", "ai"]),
   tags: z.array(zTodoTagResponseDto),
+  comments: z.array(zTodoCommentResponseDto),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -67,6 +76,16 @@ export const zUpdateTodoDto = z.object({
   isCompleted: z.boolean().optional(),
   generationSource: z.enum(["manual", "ai"]).optional(),
   tagIds: z.array(z.string()).optional(),
+});
+
+export const zCreateTodoCommentDto = z.object({
+  content: z.string().max(1000),
+  generationSource: z.enum(["manual", "ai"]).optional(),
+});
+
+export const zUpdateTodoCommentDto = z.object({
+  content: z.string().max(1000).optional(),
+  generationSource: z.enum(["manual", "ai"]).optional(),
 });
 
 /**
@@ -205,3 +224,36 @@ export const zTodosControllerUpdateV1Path = z.object({
  * Todo updated successfully
  */
 export const zTodosControllerUpdateV1Response = zTodoResponseDto;
+
+export const zTodosControllerCreateCommentV1Body = zCreateTodoCommentDto;
+
+export const zTodosControllerCreateCommentV1Path = z.object({
+  id: z.string(),
+});
+
+/**
+ * Comment created successfully
+ */
+export const zTodosControllerCreateCommentV1Response = zTodoCommentResponseDto;
+
+export const zTodosControllerRemoveCommentV1Path = z.object({
+  id: z.string(),
+  commentId: z.string(),
+});
+
+/**
+ * Comment deleted successfully
+ */
+export const zTodosControllerRemoveCommentV1Response = z.void();
+
+export const zTodosControllerUpdateCommentV1Body = zUpdateTodoCommentDto;
+
+export const zTodosControllerUpdateCommentV1Path = z.object({
+  id: z.string(),
+  commentId: z.string(),
+});
+
+/**
+ * Comment updated successfully
+ */
+export const zTodosControllerUpdateCommentV1Response = zTodoCommentResponseDto;

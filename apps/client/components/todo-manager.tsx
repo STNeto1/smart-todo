@@ -4,14 +4,22 @@ import { useMemo, useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  todosControllerCreateCommentV1Mutation,
   tagsControllerFindAllV1Options,
   todosControllerCreateV1Mutation,
   todosControllerFindAllV1Options,
   todosControllerFindAllV1QueryKey,
+  todosControllerRemoveCommentV1Mutation,
   todosControllerRemoveV1Mutation,
+  todosControllerUpdateCommentV1Mutation,
   todosControllerUpdateV1Mutation,
 } from "@/api/@tanstack/react-query.gen";
-import { zCreateTodoDto, zUpdateTodoDto } from "@/api/zod.gen";
+import {
+  zCreateTodoCommentDto,
+  zCreateTodoDto,
+  zUpdateTodoCommentDto,
+  zUpdateTodoDto,
+} from "@/api/zod.gen";
 import type { TodoResponseDto } from "@/api/types.gen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -27,10 +35,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 import { CheckCircleIcon, PencilIcon, SparklesIcon, Trash2Icon, XCircleIcon } from "lucide-react";
 import { z } from "zod";
 
 const MAX_TODO_TITLE_LENGTH = 200;
+const MAX_TODO_COMMENT_LENGTH = 1000;
 
 type GenerationSource = TodoResponseDto["generationSource"];
 
@@ -70,21 +80,42 @@ export function TodoManager() {
   const queryClient = useQueryClient();
   const { data: todos, isLoading: isLoadingTodos } = useQuery({
     ...todosControllerFindAllV1Options(),
-    initialData: [],
+    // initialData: [],
   });
   const { data: tags, isLoading: isLoadingTags } = useQuery({
     ...tagsControllerFindAllV1Options(),
-    initialData: [],
+    // initialData: [],
   });
+
+  const _todos = todos ?? [];
+  const _tags = tags ?? [];
 
   const createMutation = useMutation(todosControllerCreateV1Mutation());
   const updateMutation = useMutation(todosControllerUpdateV1Mutation());
   const removeMutation = useMutation(todosControllerRemoveV1Mutation());
+  const createCommentMutation = useMutation(todosControllerCreateCommentV1Mutation());
+  const updateCommentMutation = useMutation(todosControllerUpdateCommentV1Mutation());
+  const removeCommentMutation = useMutation(todosControllerRemoveCommentV1Mutation());
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commentSources, setCommentSources] = useState<Record<string, GenerationSource>>({});
+  const [editingComment, setEditingComment] = useState<{
+    todoId: string;
+    commentId: string;
+  } | null>(null);
+  const [editingCommentContent, setEditingCommentContent] = useState("");
+  const [editingCommentSource, setEditingCommentSource] = useState<GenerationSource>("manual");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const activeError = createMutation.error ?? updateMutation.error ?? removeMutation.error ?? null;
+  const activeError =
+    createMutation.error ??
+    updateMutation.error ??
+    removeMutation.error ??
+    createCommentMutation.error ??
+    updateCommentMutation.error ??
+    removeCommentMutation.error ??
+    null;
 
   const invalidateTodos = async () => {
     await queryClient.invalidateQueries({
@@ -148,11 +179,11 @@ export function TodoManager() {
   });
 
   const stats = useMemo(() => {
-    const completed = todos.filter((item) => item.isCompleted).length;
+    const completed = _todos.filter((item) => item.isCompleted).length;
     return {
-      total: todos.length,
+      total: _todos.length,
       completed,
-      inProgress: todos.length - completed,
+      inProgress: _todos.length - completed,
     };
   }, [todos]);
 
@@ -199,6 +230,91 @@ export function TodoManager() {
     if (editingId === todo.id) {
       cancelEditing();
     }
+    await invalidateTodos();
+  };
+
+  const handleCreateComment = async (todo: TodoResponseDto) => {
+    const content = (commentDrafts[todo.id] ?? "").trim();
+    const generationSource = commentSources[todo.id] ?? "manual";
+
+    const parsed = zCreateTodoCommentDto.safeParse({ content, generationSource });
+    if (!parsed.success) {
+      return;
+    }
+
+    setSuccessMessage(null);
+    await createCommentMutation.mutateAsync({
+      path: { id: todo.id },
+      body: parsed.data,
+    });
+
+    setCommentDrafts((current) => ({
+      ...current,
+      [todo.id]: "",
+    }));
+    setCommentSources((current) => ({
+      ...current,
+      [todo.id]: "manual",
+    }));
+    setSuccessMessage(`Added comment to "${todo.title}"`);
+    await invalidateTodos();
+  };
+
+  const startEditingComment = (todoId: string, comment: TodoResponseDto["comments"][number]) => {
+    setEditingComment({ todoId, commentId: comment.id });
+    setEditingCommentContent(comment.content);
+    setEditingCommentSource(comment.generationSource);
+    setSuccessMessage(null);
+  };
+
+  const cancelEditingComment = () => {
+    setEditingComment(null);
+    setEditingCommentContent("");
+    setEditingCommentSource("manual");
+  };
+
+  const handleUpdateComment = async (todo: TodoResponseDto) => {
+    if (!editingComment || editingComment.todoId !== todo.id) {
+      return;
+    }
+
+    const parsed = zUpdateTodoCommentDto.safeParse({
+      content: editingCommentContent.trim(),
+      generationSource: editingCommentSource,
+    });
+
+    if (!parsed.success) {
+      return;
+    }
+
+    setSuccessMessage(null);
+    await updateCommentMutation.mutateAsync({
+      path: { id: todo.id, commentId: editingComment.commentId },
+      body: parsed.data,
+    });
+
+    setSuccessMessage(`Updated comment on "${todo.title}"`);
+    cancelEditingComment();
+    await invalidateTodos();
+  };
+
+  const handleDeleteComment = async (
+    todo: TodoResponseDto,
+    comment: TodoResponseDto["comments"][number],
+  ) => {
+    if (!confirm("Delete this comment?")) {
+      return;
+    }
+
+    setSuccessMessage(null);
+    await removeCommentMutation.mutateAsync({
+      path: { id: todo.id, commentId: comment.id },
+    });
+
+    if (editingComment?.commentId === comment.id) {
+      cancelEditingComment();
+    }
+    setSuccessMessage(`Deleted comment from "${todo.title}"`);
     await invalidateTodos();
   };
 
@@ -317,7 +433,7 @@ export function TodoManager() {
                     <p className="text-muted-foreground text-sm">No tags available yet.</p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      {tags.map((tag) => {
+                      {_tags.map((tag) => {
                         const selected = field.state.value?.includes(tag.id) ?? false;
                         return (
                           <Button
@@ -344,14 +460,21 @@ export function TodoManager() {
           </form>
 
           <div className="space-y-3">
-            {todos.length === 0 ? (
+            {_todos.length === 0 ? (
               <div className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
                 No todos yet. Create your first todo above.
               </div>
             ) : (
-              todos.map((todo) => {
+              _todos.map((todo) => {
                 const isEditing = editingId === todo.id;
-                const isMutating = updateMutation.isPending || removeMutation.isPending;
+                const isMutating =
+                  updateMutation.isPending ||
+                  removeMutation.isPending ||
+                  createCommentMutation.isPending ||
+                  updateCommentMutation.isPending ||
+                  removeCommentMutation.isPending;
+                const draftComment = commentDrafts[todo.id] ?? "";
+                const draftCommentSource = commentSources[todo.id] ?? "manual";
 
                 return (
                   <div key={todo.id} className="rounded-md border p-4 space-y-3">
@@ -389,13 +512,13 @@ export function TodoManager() {
                               {(field) => (
                                 <div className="space-y-2">
                                   <p className="text-muted-foreground text-xs">Tags</p>
-                                  {tags.length === 0 ? (
+                                  {_tags.length === 0 ? (
                                     <p className="text-muted-foreground text-sm">
                                       No tags available yet.
                                     </p>
                                   ) : (
                                     <div className="flex flex-wrap gap-2">
-                                      {tags.map((tag) => {
+                                      {_tags.map((tag) => {
                                         const selected = field.state.value?.includes(tag.id);
                                         return (
                                           <Button
@@ -478,6 +601,161 @@ export function TodoManager() {
                             <p className="text-muted-foreground text-xs">
                               Created {new Date(todo.createdAt).toLocaleDateString()}
                             </p>
+
+                            <div className="space-y-3 rounded-md border p-3">
+                              <div className="flex items-center justify-between">
+                                <p className="text-sm font-medium">Comments</p>
+                                <span className="text-muted-foreground text-xs">
+                                  {todo.comments.length} total
+                                </span>
+                              </div>
+
+                              {todo.comments.length === 0 ? (
+                                <p className="text-muted-foreground text-xs">No comments yet.</p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {todo.comments.map((comment) => {
+                                    const isEditingComment =
+                                      editingComment?.todoId === todo.id &&
+                                      editingComment.commentId === comment.id;
+                                    const canSaveEditedComment =
+                                      editingCommentContent.trim().length > 0 && !isMutating;
+
+                                    return (
+                                      <div
+                                        key={comment.id}
+                                        className="rounded-md border p-2 space-y-2"
+                                      >
+                                        {isEditingComment ? (
+                                          <>
+                                            <Textarea
+                                              value={editingCommentContent}
+                                              onChange={(e) =>
+                                                setEditingCommentContent(e.target.value)
+                                              }
+                                              maxLength={MAX_TODO_COMMENT_LENGTH}
+                                              disabled={isMutating}
+                                            />
+                                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                              <Select
+                                                value={editingCommentSource}
+                                                onValueChange={(value) =>
+                                                  setEditingCommentSource(value as GenerationSource)
+                                                }
+                                                disabled={isMutating}
+                                              >
+                                                <SelectTrigger className="w-full sm:w-36">
+                                                  <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                  <SelectItem value="manual">Manual</SelectItem>
+                                                  <SelectItem value="ai">AI</SelectItem>
+                                                </SelectContent>
+                                              </Select>
+                                              <div className="flex items-center gap-2 justify-end">
+                                                <Button
+                                                  size="sm"
+                                                  onClick={() => handleUpdateComment(todo)}
+                                                  disabled={!canSaveEditedComment}
+                                                >
+                                                  {updateCommentMutation.isPending
+                                                    ? "Saving..."
+                                                    : "Save"}
+                                                </Button>
+                                                <Button
+                                                  size="sm"
+                                                  variant="outline"
+                                                  onClick={cancelEditingComment}
+                                                  disabled={isMutating}
+                                                >
+                                                  Cancel
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center gap-2">
+                                              <Badge
+                                                variant={
+                                                  comment.generationSource === "ai"
+                                                    ? "default"
+                                                    : "outline"
+                                                }
+                                              >
+                                                {comment.generationSource === "ai" && (
+                                                  <SparklesIcon className="size-3" />
+                                                )}
+                                                {sourceLabel(comment.generationSource)}
+                                              </Badge>
+                                              <span className="text-muted-foreground text-xs">
+                                                {new Date(comment.createdAt).toLocaleDateString()}
+                                              </span>
+                                            </div>
+                                            <p className="text-sm whitespace-pre-wrap">
+                                              {comment.content}
+                                            </p>
+                                            <div className="flex items-center gap-2 justify-end">
+                                              <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() =>
+                                                  startEditingComment(todo.id, comment)
+                                                }
+                                                disabled={isMutating}
+                                              >
+                                                <PencilIcon className="mr-1 size-3.5" />
+                                                Edit
+                                              </Button>
+                                              <Button
+                                                size="sm"
+                                                variant="destructive"
+                                                onClick={() => handleDeleteComment(todo, comment)}
+                                                disabled={isMutating}
+                                              >
+                                                {removeCommentMutation.isPending ? (
+                                                  "Deleting..."
+                                                ) : (
+                                                  <>
+                                                    <Trash2Icon className="mr-1 size-3.5" />
+                                                    Delete
+                                                  </>
+                                                )}
+                                              </Button>
+                                            </div>
+                                          </>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              <div className="space-y-2">
+                                <Textarea
+                                  value={draftComment}
+                                  onChange={(e) =>
+                                    setCommentDrafts((current) => ({
+                                      ...current,
+                                      [todo.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Add a comment"
+                                  maxLength={MAX_TODO_COMMENT_LENGTH}
+                                  disabled={isMutating}
+                                />
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                  <Button
+                                    size="sm"
+                                    onClick={() => handleCreateComment(todo)}
+                                    disabled={draftComment.trim().length === 0 || isMutating}
+                                  >
+                                    {createCommentMutation.isPending ? "Adding..." : "Add Comment"}
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+
                             <div className="flex items-center gap-2 justify-end">
                               <Button
                                 size="sm"
