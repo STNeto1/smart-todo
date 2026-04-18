@@ -79,7 +79,7 @@ export class TodosController {
 
   @Post("generate-sync")
   @ApiOperation({
-    summary: "Generate and persist todos synchronously (stubbed)",
+    summary: "Generate and persist todos synchronously",
   })
   @ApiResponse({
     status: HttpStatus.CREATED,

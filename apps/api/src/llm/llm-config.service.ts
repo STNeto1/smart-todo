@@ -157,7 +157,10 @@ export class LLMConfigService {
     return result.map((config) => this.toResponseDto(config));
   }
 
-  async getEnabledConfigOrThrow(userId: string, configId: string): Promise<typeof llmConfig.$inferSelect> {
+  async getEnabledConfigOrThrow(
+    userId: string,
+    configId: string,
+  ): Promise<typeof llmConfig.$inferSelect> {
     const config = await this.findOwnedConfigOrThrow(userId, configId);
 
     if (!config.isEnabled) {
@@ -190,7 +193,10 @@ export class LLMConfigService {
       enabledConfigs.map(async (config) => {
         try {
           const decryptedApiKey = this.decryptApiKey(config.apiKey);
-          const models = await this.listProviderModels(config.provider as LLMProvider, decryptedApiKey);
+          const models = await this.listProviderModels(
+            config.provider as LLMProvider,
+            decryptedApiKey,
+          );
 
           if (models.length === 0) {
             return {

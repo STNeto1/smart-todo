@@ -267,13 +267,13 @@ export function TodoManager() {
   }, [activeModels]);
 
   const selectedConnectionModels = aiConnectionId
-    ? activeModelsByConnection.get(aiConnectionId)?.models ?? []
+    ? (activeModelsByConnection.get(aiConnectionId)?.models ?? [])
     : [];
   const selectedConnection = aiConnectionId
-    ? enabledConnections.find((connection) => connection.id === aiConnectionId) ?? null
+    ? (enabledConnections.find((connection) => connection.id === aiConnectionId) ?? null)
     : null;
   const selectedConnectionStatus = aiConnectionId
-    ? activeModelsByConnection.get(aiConnectionId) ?? null
+    ? (activeModelsByConnection.get(aiConnectionId) ?? null)
     : null;
 
   const canGenerateSync =
@@ -436,7 +436,7 @@ export function TodoManager() {
       count: selectedCount,
     });
 
-    setSuccessMessage(`Generated ${response.todos.length} stub todo(s) with ${response.model}`);
+    setSuccessMessage(`Generated ${response.todos.length} todo(s) with ${response.model}`);
     setAiPrompt("");
     await Promise.all([invalidateTodos(), invalidateTags()]);
   };
@@ -583,9 +583,9 @@ export function TodoManager() {
           </form>
 
           <div className="rounded-md border p-4 space-y-3">
-            <h3 className="text-sm font-medium">AI Generate (Stubbed)</h3>
+            <h3 className="text-sm font-medium">AI Generate</h3>
             <p className="text-muted-foreground text-xs">
-              Creates persisted todos after a 5-second stub delay.
+              Generates and persists todos, tags, and comments from your prompt.
             </p>
 
             {activeModelsError && (
@@ -667,6 +667,11 @@ export function TodoManager() {
                     <SelectItem value="3">3</SelectItem>
                     <SelectItem value="4">4</SelectItem>
                     <SelectItem value="5">5</SelectItem>
+                    <SelectItem value="6">6</SelectItem>
+                    <SelectItem value="7">7</SelectItem>
+                    <SelectItem value="8">8</SelectItem>
+                    <SelectItem value="9">9</SelectItem>
+                    <SelectItem value="10">10</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -674,7 +679,8 @@ export function TodoManager() {
 
             {aiConnectionId && selectedConnectionStatus?.ok === false && (
               <p className="text-destructive text-xs">
-                Cannot generate for this connection: {selectedConnectionStatus.error ?? "Unable to list models"}
+                Cannot generate for this connection:{" "}
+                {selectedConnectionStatus.error ?? "Unable to list models"}
               </p>
             )}
 

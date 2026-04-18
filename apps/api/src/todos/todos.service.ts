@@ -1,6 +1,10 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createOpenAI } from "@ai-sdk/openai";
+import { generateObject } from "ai";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import { z } from "zod";
 import { DrizzleAsyncProvider } from "../database/drizzle.provider";
 import { tag, todo, todoComment, todoTag } from "../database/schema";
 import * as schema from "../database/schema";
@@ -18,6 +22,20 @@ import {
   UpdateTodoCommentDto,
   UpdateTodoDto,
 } from "./dto/todo.dto";
+
+const generatedTodoSchema = z.object({
+  title: z.string().min(1).max(200),
+  tagNames: z.array(z.string().min(1).max(50)),
+  comments: z.array(z.string().min(1).max(1000)),
+});
+
+const generatedTodosSchema = z.object({
+  tags: z.array(z.string().min(1).max(50)),
+  todos: z.array(generatedTodoSchema),
+});
+
+type GeneratedTodoPayload = z.infer<typeof generatedTodoSchema>;
+type GeneratedTodosPayload = z.infer<typeof generatedTodosSchema>;
 
 @Injectable()
 export class TodosService {
@@ -87,10 +105,10 @@ export class TodosService {
     return normalized;
   }
 
-  private toStubTitle(prompt: string, index: number, count: number): string {
+  private toFallbackTitle(prompt: string, index: number, count: number): string {
     const compactPrompt = prompt.replace(/\s+/g, " ").trim();
     const suffix = count > 1 ? ` (${index + 1}/${count})` : "";
-    const base = `(STUB) ${compactPrompt}`;
+    const base = compactPrompt;
     const maxLength = 200;
     const allowedBaseLength = Math.max(1, maxLength - suffix.length);
     const trimmedBase = base.slice(0, allowedBaseLength).trimEnd();
@@ -104,11 +122,16 @@ export class TodosService {
     return [...new Set(normalized)].slice(0, 5);
   }
 
-  private buildStubTagName(): string {
-    return this.normalizeTagName(`stub-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`);
+  private buildGeneratedTagName(): string {
+    return this.normalizeTagName(
+      `ai-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`,
+    );
   }
 
-  private async resolveTagsByName(userId: string, tagNames: string[]): Promise<TodoTagResponseDto[]> {
+  private async resolveTagsByName(
+    userId: string,
+    tagNames: string[],
+  ): Promise<TodoTagResponseDto[]> {
     if (tagNames.length === 0) {
       return [];
     }
@@ -145,8 +168,119 @@ export class TodosService {
       .filter((item): item is TodoTagResponseDto => Boolean(item));
   }
 
-  private async sleep(ms: number): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+  private normalizeGeneratedTagNames(names: string[], limit: number): string[] {
+    const uniqueNames = new Set<string>();
+
+    for (const rawName of names) {
+      if (uniqueNames.size >= limit) {
+        break;
+      }
+
+      if (typeof rawName !== "string") {
+        continue;
+      }
+
+      try {
+        uniqueNames.add(this.normalizeTagName(rawName));
+      } catch {
+        continue;
+      }
+    }
+
+    return [...uniqueNames];
+  }
+
+  private normalizeGeneratedComments(comments: string[], limit: number): string[] {
+    const normalizedComments: string[] = [];
+
+    for (const rawComment of comments) {
+      if (normalizedComments.length >= limit) {
+        break;
+      }
+
+      if (typeof rawComment !== "string") {
+        continue;
+      }
+
+      try {
+        normalizedComments.push(this.normalizeCommentContent(rawComment));
+      } catch {
+        continue;
+      }
+    }
+
+    return normalizedComments;
+  }
+
+  private normalizeGeneratedTitle(
+    title: string | undefined,
+    prompt: string,
+    index: number,
+    count: number,
+  ): string {
+    if (typeof title === "string") {
+      try {
+        return this.normalizeTitle(title);
+      } catch {
+        // Falls through to fallback title
+      }
+    }
+
+    return this.toFallbackTitle(prompt, index, count);
+  }
+
+  private ensureTagPool(generatedTags: string[], prompt: string, count: number): string[] {
+    const normalized = this.normalizeGeneratedTagNames(generatedTags, count);
+
+    if (normalized.length < count) {
+      const extractedPromptTags = this.extractPromptTagNames(prompt);
+      const byName = new Set(normalized);
+
+      for (const extractedTag of extractedPromptTags) {
+        if (byName.size >= count) {
+          break;
+        }
+        byName.add(extractedTag);
+      }
+
+      while (byName.size < count) {
+        byName.add(this.buildGeneratedTagName());
+      }
+
+      return [...byName];
+    }
+
+    return normalized;
+  }
+
+  private normalizeGeneratedTodos(
+    payload: GeneratedTodosPayload,
+    prompt: string,
+    count: number,
+    sharedTagNames: string[],
+  ): GeneratedTodoPayload[] {
+    const sharedTagNameSet = new Set(sharedTagNames);
+    const normalizedTodos: GeneratedTodoPayload[] = [];
+
+    for (let index = 0; index < count; index += 1) {
+      const candidate = payload.todos[index];
+      const title = this.normalizeGeneratedTitle(candidate?.title, prompt, index, count);
+
+      const normalizedTagNames = this.normalizeGeneratedTagNames(
+        candidate?.tagNames ?? [],
+        count,
+      ).filter((name) => sharedTagNameSet.has(name));
+
+      const normalizedComments = this.normalizeGeneratedComments(candidate?.comments ?? [], count);
+
+      normalizedTodos.push({
+        title,
+        tagNames: normalizedTagNames,
+        comments: normalizedComments,
+      });
+    }
+
+    return normalizedTodos;
   }
 
   private async validateAndResolveTags(
@@ -342,38 +476,93 @@ export class TodosService {
     const model = this.normalizeModel(dto.model);
     const count = dto.count ?? 3;
 
-    const connection = await this.llmConfigService.getEnabledConfigOrThrow(userId, dto.connectionId);
-    const availableModels = await this.llmConfigService.listModelsForConnection(userId, dto.connectionId);
+    const connection = await this.llmConfigService.getEnabledConfigOrThrow(
+      userId,
+      dto.connectionId,
+    );
+    const availableModels = await this.llmConfigService.listModelsForConnection(
+      userId,
+      dto.connectionId,
+    );
 
     if (!availableModels.includes(model)) {
       throw new BadRequestException("Selected model is not available for this connection");
     }
 
-    await this.sleep(5000);
+    const apiKey = await this.llmConfigService.getDecryptedApiKey(userId, dto.connectionId);
+    if (!apiKey) {
+      throw new BadRequestException("Could not access API key for selected connection");
+    }
 
-    const generatedTagNames = [this.buildStubTagName(), ...this.extractPromptTagNames(prompt)];
-    const resolvedTags = await this.resolveTagsByName(userId, generatedTagNames);
+    const provider = connection.provider as LLMProvider;
+    const systemPrompt = [
+      "You generate structured todo plans.",
+      `Return exactly ${count} todos.`,
+      `Return exactly ${count} unique tags in the top-level tags array.`,
+      "Todos can mix and match any of those tags.",
+      `For each todo, comments are optional and can be empty, but when present keep at most ${count} comments.`,
+      "Do not use markdown.",
+    ].join(" ");
+
+    let generatedPayload: GeneratedTodosPayload;
+
+    try {
+      const modelProvider =
+        provider === LLMProvider.OPENAI
+          ? createOpenAI({ apiKey })
+          : provider === LLMProvider.ANTHROPIC
+            ? createAnthropic({ apiKey })
+            : null;
+
+      if (!modelProvider) {
+        throw new BadRequestException("Unsupported LLM provider");
+      }
+
+      const { object } = await generateObject({
+        model: modelProvider(model),
+        schema: generatedTodosSchema,
+        system: systemPrompt,
+        prompt,
+      });
+
+      generatedPayload = object;
+    } catch (error) {
+      throw new BadRequestException(
+        `Failed to generate todos: ${error instanceof Error ? error.message : "Unknown error"}`,
+      );
+    }
+
+    const tagPool = this.ensureTagPool(generatedPayload.tags, prompt, count);
+    const normalizedTodos = this.normalizeGeneratedTodos(generatedPayload, prompt, count, tagPool);
+    const resolvedTags = await this.resolveTagsByName(userId, tagPool);
+    const tagsByName = new Map(resolvedTags.map((resolvedTag) => [resolvedTag.name, resolvedTag]));
 
     const todos: TodoResponseDto[] = [];
     await this.db.transaction(async (tx) => {
-      for (let index = 0; index < count; index += 1) {
+      for (const generatedTodo of normalizedTodos) {
         const id = crypto.randomUUID();
         const now = new Date();
-        const title = this.toStubTitle(prompt, index, count);
 
         await tx.insert(todo).values({
           id,
           userId,
-          title,
+          title: generatedTodo.title,
           isCompleted: false,
           generationSource: TodoGenerationSource.AI,
           createdAt: now,
           updatedAt: now,
         });
 
-        if (resolvedTags.length > 0) {
+        const selectedTags = generatedTodo.tagNames
+          .map((name) => tagsByName.get(name))
+          .filter((value): value is TodoTagResponseDto => Boolean(value));
+        const uniqueSelectedTags = [
+          ...new Map(selectedTags.map((item) => [item.id, item])).values(),
+        ];
+
+        if (uniqueSelectedTags.length > 0) {
           await tx.insert(todoTag).values(
-            resolvedTags.map((resolvedTag) => ({
+            uniqueSelectedTags.map((resolvedTag) => ({
               id: crypto.randomUUID(),
               todoId: id,
               tagId: resolvedTag.id,
@@ -382,13 +571,32 @@ export class TodosService {
           );
         }
 
+        const createdComments = generatedTodo.comments.map((content) => ({
+          id: crypto.randomUUID(),
+          todoId: id,
+          content,
+          generationSource: TodoGenerationSource.AI,
+          createdAt: now,
+          updatedAt: now,
+        }));
+
+        if (createdComments.length > 0) {
+          await tx.insert(todoComment).values(createdComments);
+        }
+
         todos.push({
           id,
-          title,
+          title: generatedTodo.title,
           isCompleted: false,
           generationSource: TodoGenerationSource.AI,
-          tags: resolvedTags,
-          comments: [],
+          tags: uniqueSelectedTags,
+          comments: createdComments.map((comment) => ({
+            id: comment.id,
+            content: comment.content,
+            generationSource: comment.generationSource,
+            createdAt: comment.createdAt,
+            updatedAt: comment.updatedAt,
+          })),
           createdAt: now,
           updatedAt: now,
         });
@@ -396,7 +604,7 @@ export class TodosService {
     });
 
     return {
-      mocked: true,
+      mocked: false,
       connectionId: dto.connectionId,
       provider: connection.provider as LLMProvider,
       model,

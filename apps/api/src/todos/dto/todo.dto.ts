@@ -237,8 +237,8 @@ export class GenerateTodosSyncRequestDto {
 
 export class GenerateTodosSyncResponseDto {
   @ApiProperty({
-    description: "Indicates the generation was stubbed",
-    example: true,
+    description: "Indicates whether the response came from a stubbed generator",
+    example: false,
   })
   mocked: boolean;
 

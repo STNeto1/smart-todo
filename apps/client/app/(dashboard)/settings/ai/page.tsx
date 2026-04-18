@@ -16,7 +16,14 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   llmConfigControllerCreateConfigV1Mutation,
   llmConfigControllerDeleteConfigV1Mutation,
@@ -352,7 +359,12 @@ export default function AISettingsPage() {
                           </div>
                         ) : (
                           <div className="flex justify-end gap-2">
-                            <Button type="button" size="sm" variant="outline" onClick={() => startEdit(config)}>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => startEdit(config)}
+                            >
                               Edit
                             </Button>
                             <Button
