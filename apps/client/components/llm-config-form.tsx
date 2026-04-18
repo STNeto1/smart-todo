@@ -1,6 +1,7 @@
 "use client";
 
 import { useForm } from "@tanstack/react-form";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,16 +18,35 @@ import { Spinner } from "@/components/ui/spinner";
 import { Field, FieldLabel, FieldDescription, FieldError, FieldGroup } from "@/components/ui/field";
 import { EyeIcon, EyeOffIcon, Trash2Icon, CheckCircleIcon, AlertCircleIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useLLMConfig, useDeleteLLMConfig, type LLMProvider } from "@/hooks/use-llm-config";
-import { SubmitLLMConfigInput, useSubmitLLMConfig } from "@/hooks/use-submit-llm-config";
+import {
+  llmConfigControllerGetConfigV1Options,
+  llmConfigControllerGetConfigV1QueryKey,
+  llmConfigControllerCreateConfigV1Mutation,
+  llmConfigControllerUpdateConfigV1Mutation,
+  llmConfigControllerDeleteConfigV1Mutation,
+} from "@/api/@tanstack/react-query.gen";
+import type { CreateLlmConfigDto, UpdateLlmConfigDto } from "@/api/types.gen";
+
+type LLMProvider = CreateLlmConfigDto["provider"];
+
+interface FormValues {
+  provider: LLMProvider;
+  apiKey: string;
+  description: string;
+  isEnabled: boolean;
+}
 
 export function LLMConfigForm() {
-  const { data: config, isLoading } = useLLMConfig();
-  const submitMutation = useSubmitLLMConfig();
-  const deleteMutation = useDeleteLLMConfig();
+  const queryClient = useQueryClient();
+  const { data: config, isLoading } = useQuery(llmConfigControllerGetConfigV1Options());
+  const createMutation = useMutation(llmConfigControllerCreateConfigV1Mutation());
+  const updateMutation = useMutation(llmConfigControllerUpdateConfigV1Mutation());
+  const deleteMutation = useMutation(llmConfigControllerDeleteConfigV1Mutation());
 
   const [showApiKey, setShowApiKey] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const submitMutation = config ? updateMutation : createMutation;
 
   const form = useForm({
     defaultValues: {
@@ -34,13 +54,42 @@ export function LLMConfigForm() {
       apiKey: "",
       description: "",
       isEnabled: true,
-    } as SubmitLLMConfigInput["config"],
+    } as FormValues,
     onSubmit: async ({ value }) => {
       setSuccess(null);
-      await submitMutation.mutateAsync({
-        config: value,
-        existingConfigId: config?.id,
-      });
+
+      if (config) {
+        // Update existing config
+        const updateData: UpdateLlmConfigDto = {
+          provider: value.provider,
+          description: value.description || undefined,
+          isEnabled: value.isEnabled,
+        };
+
+        if (value.apiKey.trim()) {
+          updateData.apiKey = value.apiKey.trim();
+        }
+
+        await updateMutation.mutateAsync({ body: updateData });
+      } else {
+        // Create new config
+        if (!value.apiKey.trim()) {
+          throw new Error("API key is required for new configurations");
+        }
+
+        const createData: CreateLlmConfigDto = {
+          provider: value.provider,
+          apiKey: value.apiKey.trim(),
+          description: value.description || undefined,
+          isEnabled: value.isEnabled,
+        };
+
+        await createMutation.mutateAsync({ body: createData });
+      }
+
+      // Invalidate cache with HeyAPI query key
+      queryClient.invalidateQueries({ queryKey: llmConfigControllerGetConfigV1QueryKey() });
+
       setSuccess(
         config ? "Configuration updated successfully" : "Configuration created successfully",
       );
@@ -63,8 +112,10 @@ export function LLMConfigForm() {
       return;
     }
     setSuccess(null);
-    await deleteMutation.mutateAsync();
+    await deleteMutation.mutateAsync({});
     setSuccess("Configuration deleted successfully");
+    // Invalidate cache with HeyAPI query key
+    queryClient.invalidateQueries({ queryKey: llmConfigControllerGetConfigV1QueryKey() });
     form.reset();
   };
 
