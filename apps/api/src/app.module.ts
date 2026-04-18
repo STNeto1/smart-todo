@@ -12,6 +12,7 @@ import { HealthModule } from "./health/health.module";
 import { DrizzleModule } from "./database/drizzle.module";
 import { auth } from "./auth";
 import { LLMModule } from "./llm/llm.module";
+import { TagsModule } from "./tags/tags.module";
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { LLMModule } from "./llm/llm.module";
     HealthModule,
     LoggerModule.forRoot(),
     LLMModule,
+    TagsModule,
     AuthModule.forRoot({
       auth,
       bodyParser: {

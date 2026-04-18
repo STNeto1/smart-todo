@@ -12,6 +12,11 @@ import {
   llmConfigControllerGetConfigV1,
   llmConfigControllerUpdateConfigV1,
   type Options,
+  tagsControllerCreateV1,
+  tagsControllerFindAllV1,
+  tagsControllerFindOneV1,
+  tagsControllerRemoveV1,
+  tagsControllerUpdateV1,
 } from "../sdk.gen";
 import type {
   AppControllerGetHelloV1Data,
@@ -27,6 +32,16 @@ import type {
   LlmConfigControllerGetConfigV1Response,
   LlmConfigControllerUpdateConfigV1Data,
   LlmConfigControllerUpdateConfigV1Response,
+  TagsControllerCreateV1Data,
+  TagsControllerCreateV1Response,
+  TagsControllerFindAllV1Data,
+  TagsControllerFindAllV1Response,
+  TagsControllerFindOneV1Data,
+  TagsControllerFindOneV1Response,
+  TagsControllerRemoveV1Data,
+  TagsControllerRemoveV1Response,
+  TagsControllerUpdateV1Data,
+  TagsControllerUpdateV1Response,
 } from "../types.gen";
 
 export type QueryKey<TOptions extends Options> = [
@@ -243,3 +258,134 @@ export const llmConfigControllerGetAvailableModelsV1Options = (
     },
     queryKey: llmConfigControllerGetAvailableModelsV1QueryKey(options),
   });
+
+export const tagsControllerFindAllV1QueryKey = (options?: Options<TagsControllerFindAllV1Data>) =>
+  createQueryKey("tagsControllerFindAllV1", options);
+
+/**
+ * List user tags
+ */
+export const tagsControllerFindAllV1Options = (options?: Options<TagsControllerFindAllV1Data>) =>
+  queryOptions<
+    TagsControllerFindAllV1Response,
+    DefaultError,
+    TagsControllerFindAllV1Response,
+    ReturnType<typeof tagsControllerFindAllV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await tagsControllerFindAllV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: tagsControllerFindAllV1QueryKey(options),
+  });
+
+/**
+ * Create a tag
+ */
+export const tagsControllerCreateV1Mutation = (
+  options?: Partial<Options<TagsControllerCreateV1Data>>,
+): UseMutationOptions<
+  TagsControllerCreateV1Response,
+  DefaultError,
+  Options<TagsControllerCreateV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TagsControllerCreateV1Response,
+    DefaultError,
+    Options<TagsControllerCreateV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await tagsControllerCreateV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Delete a tag
+ */
+export const tagsControllerRemoveV1Mutation = (
+  options?: Partial<Options<TagsControllerRemoveV1Data>>,
+): UseMutationOptions<
+  TagsControllerRemoveV1Response,
+  DefaultError,
+  Options<TagsControllerRemoveV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TagsControllerRemoveV1Response,
+    DefaultError,
+    Options<TagsControllerRemoveV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await tagsControllerRemoveV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const tagsControllerFindOneV1QueryKey = (options: Options<TagsControllerFindOneV1Data>) =>
+  createQueryKey("tagsControllerFindOneV1", options);
+
+/**
+ * Get a user tag
+ */
+export const tagsControllerFindOneV1Options = (options: Options<TagsControllerFindOneV1Data>) =>
+  queryOptions<
+    TagsControllerFindOneV1Response,
+    DefaultError,
+    TagsControllerFindOneV1Response,
+    ReturnType<typeof tagsControllerFindOneV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await tagsControllerFindOneV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: tagsControllerFindOneV1QueryKey(options),
+  });
+
+/**
+ * Update a tag
+ */
+export const tagsControllerUpdateV1Mutation = (
+  options?: Partial<Options<TagsControllerUpdateV1Data>>,
+): UseMutationOptions<
+  TagsControllerUpdateV1Response,
+  DefaultError,
+  Options<TagsControllerUpdateV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TagsControllerUpdateV1Response,
+    DefaultError,
+    Options<TagsControllerUpdateV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await tagsControllerUpdateV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};

@@ -55,6 +55,27 @@ export type UpdateLlmConfigDto = {
   isEnabled?: boolean;
 };
 
+export type TagResponseDto = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateTagDto = {
+  /**
+   * Tag name
+   */
+  name: string;
+};
+
+export type UpdateTagDto = {
+  /**
+   * Tag name
+   */
+  name?: string;
+};
+
 export type AppControllerGetHelloV1Data = {
   body?: never;
   path?: never;
@@ -243,3 +264,126 @@ export type LlmConfigControllerGetAvailableModelsV1Responses = {
    */
   200: unknown;
 };
+
+export type TagsControllerFindAllV1Data = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/tags";
+};
+
+export type TagsControllerFindAllV1Responses = {
+  /**
+   * Returns all tags for the authenticated user
+   */
+  200: Array<TagResponseDto>;
+};
+
+export type TagsControllerFindAllV1Response =
+  TagsControllerFindAllV1Responses[keyof TagsControllerFindAllV1Responses];
+
+export type TagsControllerCreateV1Data = {
+  body: CreateTagDto;
+  path?: never;
+  query?: never;
+  url: "/api/v1/tags";
+};
+
+export type TagsControllerCreateV1Errors = {
+  /**
+   * Tag with this name already exists
+   */
+  409: unknown;
+};
+
+export type TagsControllerCreateV1Responses = {
+  /**
+   * Tag created successfully
+   */
+  201: TagResponseDto;
+};
+
+export type TagsControllerCreateV1Response =
+  TagsControllerCreateV1Responses[keyof TagsControllerCreateV1Responses];
+
+export type TagsControllerRemoveV1Data = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/tags/{id}";
+};
+
+export type TagsControllerRemoveV1Errors = {
+  /**
+   * Tag not found
+   */
+  404: unknown;
+};
+
+export type TagsControllerRemoveV1Responses = {
+  /**
+   * Tag deleted successfully
+   */
+  204: void;
+};
+
+export type TagsControllerRemoveV1Response =
+  TagsControllerRemoveV1Responses[keyof TagsControllerRemoveV1Responses];
+
+export type TagsControllerFindOneV1Data = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/tags/{id}";
+};
+
+export type TagsControllerFindOneV1Errors = {
+  /**
+   * Tag not found
+   */
+  404: unknown;
+};
+
+export type TagsControllerFindOneV1Responses = {
+  /**
+   * Returns the requested tag
+   */
+  200: TagResponseDto;
+};
+
+export type TagsControllerFindOneV1Response =
+  TagsControllerFindOneV1Responses[keyof TagsControllerFindOneV1Responses];
+
+export type TagsControllerUpdateV1Data = {
+  body: UpdateTagDto;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/tags/{id}";
+};
+
+export type TagsControllerUpdateV1Errors = {
+  /**
+   * Tag not found
+   */
+  404: unknown;
+  /**
+   * Tag with this name already exists
+   */
+  409: unknown;
+};
+
+export type TagsControllerUpdateV1Responses = {
+  /**
+   * Tag updated successfully
+   */
+  200: TagResponseDto;
+};
+
+export type TagsControllerUpdateV1Response =
+  TagsControllerUpdateV1Responses[keyof TagsControllerUpdateV1Responses];

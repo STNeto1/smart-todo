@@ -21,6 +21,20 @@ import type {
   LlmConfigControllerUpdateConfigV1Data,
   LlmConfigControllerUpdateConfigV1Errors,
   LlmConfigControllerUpdateConfigV1Responses,
+  TagsControllerCreateV1Data,
+  TagsControllerCreateV1Errors,
+  TagsControllerCreateV1Responses,
+  TagsControllerFindAllV1Data,
+  TagsControllerFindAllV1Responses,
+  TagsControllerFindOneV1Data,
+  TagsControllerFindOneV1Errors,
+  TagsControllerFindOneV1Responses,
+  TagsControllerRemoveV1Data,
+  TagsControllerRemoveV1Errors,
+  TagsControllerRemoveV1Responses,
+  TagsControllerUpdateV1Data,
+  TagsControllerUpdateV1Errors,
+  TagsControllerUpdateV1Responses,
 } from "./types.gen";
 
 export type Options<
@@ -140,4 +154,88 @@ export const llmConfigControllerGetAvailableModelsV1 = <ThrowOnError extends boo
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/llm/config/models",
     ...options,
+  });
+
+/**
+ * List user tags
+ */
+export const tagsControllerFindAllV1 = <ThrowOnError extends boolean = false>(
+  options?: Options<TagsControllerFindAllV1Data, ThrowOnError>,
+) =>
+  (options?.client ?? client).get<TagsControllerFindAllV1Responses, unknown, ThrowOnError>({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tags",
+    ...options,
+  });
+
+/**
+ * Create a tag
+ */
+export const tagsControllerCreateV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TagsControllerCreateV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    TagsControllerCreateV1Responses,
+    TagsControllerCreateV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tags",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Delete a tag
+ */
+export const tagsControllerRemoveV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TagsControllerRemoveV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).delete<
+    TagsControllerRemoveV1Responses,
+    TagsControllerRemoveV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tags/{id}",
+    ...options,
+  });
+
+/**
+ * Get a user tag
+ */
+export const tagsControllerFindOneV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TagsControllerFindOneV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    TagsControllerFindOneV1Responses,
+    TagsControllerFindOneV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tags/{id}",
+    ...options,
+  });
+
+/**
+ * Update a tag
+ */
+export const tagsControllerUpdateV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TagsControllerUpdateV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).patch<
+    TagsControllerUpdateV1Responses,
+    TagsControllerUpdateV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/tags/{id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });

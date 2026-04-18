@@ -20,6 +20,7 @@ import {
   CalendarIcon,
   BotIcon,
   CommandIcon,
+  TagIcon,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -44,6 +45,11 @@ const navData = {
       title: "AI Providers",
       url: "/settings/ai",
       icon: <BotIcon />,
+    },
+    {
+      title: "Tags",
+      url: "/settings/tags",
+      icon: <TagIcon />,
     },
   ],
 };
