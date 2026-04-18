@@ -2,8 +2,10 @@
 
 import { useForm } from "@tanstack/react-form";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 import Link from "next/link";
 import { useSignUpMutation } from "@/hooks/use-auth-mutations";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +35,44 @@ export default function SignUpPage() {
   const callbackUrl =
     (searchParams.get("callbackUrl") as __next_route_internal_types__.RouteImpl<any>) || "/";
 
+  const { isAuthenticated, isLoading } = useAuth();
   const signUpMutation = useSignUpMutation();
+
+  // Redirect to home if already authenticated
+  useEffect(() => {
+    if (isAuthenticated && !isLoading) {
+      router.push(callbackUrl);
+    }
+  }, [isAuthenticated, isLoading, router, callbackUrl]);
+
+  // Show loading while checking auth status
+  if (isLoading) {
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center bg-muted p-6 md:p-10">
+        <div className="w-full max-w-sm md:max-w-4xl">
+          <Card className="overflow-hidden p-0">
+            <CardContent className="grid p-0 md:grid-cols-2">
+              <div className="p-6 md:p-8 flex items-center justify-center">
+                <p className="text-muted-foreground">Loading...</p>
+              </div>
+              <div className="relative hidden bg-muted md:flex md:items-center md:justify-center">
+                <div className="flex flex-col items-center justify-center gap-4 p-8">
+                  <div className="flex h-32 w-32 items-center justify-center rounded-full bg-background">
+                    <UserPlusIcon className="h-16 w-16 text-muted-foreground" />
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  // Don't render form if authenticated (will redirect)
+  if (isAuthenticated) {
+    return null;
+  }
 
   const form = useForm({
     defaultValues: {
