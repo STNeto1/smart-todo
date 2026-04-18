@@ -6,7 +6,6 @@ import * as compression from "compression";
 import { Logger } from "nestjs-pino";
 import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "./common/filters/http-exception.filter";
-import { TransformInterceptor } from "./common/interceptors/transform.interceptor";
 
 async function bootstrap() {
   const isProduction = process.env.NODE_ENV === "production";
@@ -54,7 +53,6 @@ async function bootstrap() {
     }),
   );
   app.useGlobalFilters(new GlobalExceptionFilter());
-  app.useGlobalInterceptors(new TransformInterceptor());
 
   // Swagger Documentation
   const config = new DocumentBuilder()

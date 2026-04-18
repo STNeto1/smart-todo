@@ -1,4 +1,15 @@
-import { Controller, Get, Post, Put, Delete, Body, HttpCode, HttpStatus } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  HttpCode,
+  HttpStatus,
+  Res,
+} from "@nestjs/common";
+import { Response } from "express";
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from "@nestjs/swagger";
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import { LLMConfigService } from "./llm-config.service";
@@ -25,8 +36,15 @@ export class LLMConfigController {
     description: "Returns the user's LLM configuration or null if not set",
     type: LLMConfigResponseDto,
   })
-  async getConfig(@Session() session: UserSession): Promise<LLMConfigResponseDto | null> {
-    return this.llmConfigService.getConfig(session.user.id);
+  async getConfig(
+    @Session() session: UserSession,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LLMConfigResponseDto | null> {
+    const config = await this.llmConfigService.getConfig(session.user.id);
+    if (config === null) {
+      res.json(null);
+    }
+    return config;
   }
 
   @Post()

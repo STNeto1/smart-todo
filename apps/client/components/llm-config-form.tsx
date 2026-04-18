@@ -39,7 +39,7 @@ export function LLMConfigForm() {
       setSuccess(null);
       await submitMutation.mutateAsync({
         config: value,
-        existingConfigId: config?.data?.id,
+        existingConfigId: config?.id,
       });
       setSuccess(
         config ? "Configuration updated successfully" : "Configuration created successfully",
@@ -49,13 +49,13 @@ export function LLMConfigForm() {
   });
 
   useEffect(() => {
-    if (!config || !config.data) {
+    if (!config) {
       return;
     }
 
-    form.setFieldValue("provider", config.data.provider);
-    form.setFieldValue("description", config.data.description ?? "");
-    form.setFieldValue("isEnabled", config.data.isEnabled);
+    form.setFieldValue("provider", config.provider);
+    form.setFieldValue("description", config.description ?? "");
+    form.setFieldValue("isEnabled", config.isEnabled);
   }, [config]);
 
   const handleDelete = async () => {
@@ -128,6 +128,7 @@ export function LLMConfigForm() {
                       value={field.state.value ?? "openai"}
                       onValueChange={(v) => field.handleChange(v as LLMProvider)}
                       disabled={submitMutation.isPending}
+                      required
                     >
                       <SelectTrigger id={field.name}>
                         <SelectValue placeholder="Select a provider" />
@@ -168,6 +169,7 @@ export function LLMConfigForm() {
                         placeholder={config ? "••••••••••••••••" : "Enter your API key"}
                         className="pr-10"
                         disabled={submitMutation.isPending}
+                        required={!config}
                       />
                       <Button
                         type="button"
@@ -252,7 +254,7 @@ export function LLMConfigForm() {
                         <Spinner className="mr-2 size-4" />
                         {config ? "Updating..." : "Creating..."}
                       </>
-                    ) : config?.data ? (
+                    ) : config ? (
                       "Update Configuration"
                     ) : (
                       "Save Configuration"
@@ -261,7 +263,7 @@ export function LLMConfigForm() {
                 )}
               </form.Subscribe>
 
-              {config?.data && (
+              {config && (
                 <Button
                   type="button"
                   variant="destructive"

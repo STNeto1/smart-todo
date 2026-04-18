@@ -65,7 +65,7 @@ async function fetchWithAuth(url: string, options: RequestInit = {}) {
 }
 
 export function useLLMConfig() {
-  return useQuery<{ data: LLMConfig; meta: { timestamp: string; path: string } } | null>({
+  return useQuery<LLMConfig | null>({
     queryKey: ["llm-config"],
     queryFn: async () => {
       try {
