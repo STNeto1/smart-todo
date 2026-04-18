@@ -18,9 +18,7 @@ import {
   LayoutDashboardIcon,
   ListTodoIcon,
   CalendarIcon,
-  Settings2Icon,
-  CircleHelpIcon,
-  SearchIcon,
+  BotIcon,
   CommandIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -42,22 +40,10 @@ const navData = {
       url: "/calendar",
       icon: <CalendarIcon />,
     },
-  ],
-  navSecondary: [
     {
-      title: "Settings",
-      url: "/settings",
-      icon: <Settings2Icon />,
-    },
-    {
-      title: "Get Help",
-      url: "#",
-      icon: <CircleHelpIcon />,
-    },
-    {
-      title: "Search",
-      url: "#",
-      icon: <SearchIcon />,
+      title: "AI Providers",
+      url: "/settings/ai",
+      icon: <BotIcon />,
     },
   ],
 };
@@ -80,7 +66,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={navData.navMain} />
-        <NavSecondary items={navData.navSecondary} className="mt-auto" />
       </SidebarContent>
       <SidebarFooter>
         <NavUser />

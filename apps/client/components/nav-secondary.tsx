@@ -17,7 +17,7 @@ export function NavSecondary({
 }: {
   items: {
     title: string;
-    url: __next_route_internal_types__.RouteImpl<any>;
+    url: string;
     icon: React.ReactNode;
   }[];
 } & React.ComponentPropsWithoutRef<typeof SidebarGroup>) {

@@ -8,18 +8,10 @@ import { useSignUpMutation } from "@/hooks/use-auth-mutations";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { z } from "zod";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-} from "@/components/ui/field";
-import { UserPlusIcon, SparklesIcon } from "lucide-react";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { UserPlusIcon } from "lucide-react";
 
 const signUpSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -37,6 +29,19 @@ export default function SignUpPage() {
 
   const { isAuthenticated, isLoading } = useAuth();
   const signUpMutation = useSignUpMutation();
+
+  const form = useForm({
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+    } as TSignUpForm,
+    onSubmit: async ({ value }) => {
+      await signUpMutation.mutateAsync(value);
+      router.push(callbackUrl);
+      router.refresh();
+    },
+  });
 
   // Redirect to home if already authenticated
   useEffect(() => {
@@ -73,19 +78,6 @@ export default function SignUpPage() {
   if (isAuthenticated) {
     return null;
   }
-
-  const form = useForm({
-    defaultValues: {
-      name: "",
-      email: "",
-      password: "",
-    } as TSignUpForm,
-    onSubmit: async ({ value }) => {
-      await signUpMutation.mutateAsync(value);
-      router.push(callbackUrl);
-      router.refresh();
-    },
-  });
 
   return (
     <div className="flex min-h-svh flex-col items-center justify-center bg-muted p-6 md:p-10">

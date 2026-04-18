@@ -1,20 +1,21 @@
 import { NestFactory } from "@nestjs/core";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
-import { VersioningType, ValidationPipe, Logger } from "@nestjs/common";
+import { VersioningType, ValidationPipe, ConsoleLogger } from "@nestjs/common";
 import helmet from "helmet";
 import * as compression from "compression";
+import { Logger } from "nestjs-pino";
 import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "./common/filters/http-exception.filter";
 import { TransformInterceptor } from "./common/interceptors/transform.interceptor";
 
 async function bootstrap() {
-  const logger = new Logger("Bootstrap");
   const isProduction = process.env.NODE_ENV === "production";
 
   const app = await NestFactory.create(AppModule, {
-    logger: isProduction ? ["log", "warn", "error"] : ["log", "debug", "warn", "error", "verbose"],
-    bodyParser: false,
+    bodyParser: true,
+    bufferLogs: true,
   });
+  app.useLogger(app.get(Logger));
 
   // Security
   if (isProduction) {
@@ -67,8 +68,5 @@ async function bootstrap() {
 
   const port = process.env.PORT || 4000;
   await app.listen(port);
-  logger.log(`Application is running on: http://localhost:${port}/api`);
-  logger.log(`Swagger docs available at: http://localhost:${port}/api/docs`);
-  logger.log(`Health check available at: http://localhost:${port}/api/v1/health`);
 }
 bootstrap();

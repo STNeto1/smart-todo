@@ -1,12 +1,13 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import * as Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./database/schema";
 
 const databaseUrl = process.env.DATABASE_URL || "./dev.sqlite";
-const sqlite = new (Database as any)(databaseUrl);
-const db = drizzle(sqlite, { schema });
+const url = databaseUrl.startsWith("file:") ? databaseUrl : `file:${databaseUrl}`;
+const client = createClient({ url });
+const db = drizzle(client, { schema });
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -16,6 +17,7 @@ export const auth = betterAuth({
     enabled: true,
   },
   trustedOrigins: ["http://localhost:4000", "http://localhost:3000"],
+  basePath: "/api/auth",
 });
 
 export type Auth = typeof auth;

@@ -10,4 +10,5 @@ export const envValidationSchema = Joi.object({
   DATABASE_URL: Joi.string().required(),
   BETTER_AUTH_SECRET: Joi.string().min(32).required(),
   BETTER_AUTH_URL: Joi.string().uri().required(),
+  LLM_ENCRYPTION_KEY: Joi.string().min(32).required(),
 });
