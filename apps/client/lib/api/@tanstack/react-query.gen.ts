@@ -17,6 +17,11 @@ import {
   tagsControllerFindOneV1,
   tagsControllerRemoveV1,
   tagsControllerUpdateV1,
+  todosControllerCreateV1,
+  todosControllerFindAllV1,
+  todosControllerFindOneV1,
+  todosControllerRemoveV1,
+  todosControllerUpdateV1,
 } from "../sdk.gen";
 import type {
   AppControllerGetHelloV1Data,
@@ -42,6 +47,16 @@ import type {
   TagsControllerRemoveV1Response,
   TagsControllerUpdateV1Data,
   TagsControllerUpdateV1Response,
+  TodosControllerCreateV1Data,
+  TodosControllerCreateV1Response,
+  TodosControllerFindAllV1Data,
+  TodosControllerFindAllV1Response,
+  TodosControllerFindOneV1Data,
+  TodosControllerFindOneV1Response,
+  TodosControllerRemoveV1Data,
+  TodosControllerRemoveV1Response,
+  TodosControllerUpdateV1Data,
+  TodosControllerUpdateV1Response,
 } from "../types.gen";
 
 export type QueryKey<TOptions extends Options> = [
@@ -380,6 +395,137 @@ export const tagsControllerUpdateV1Mutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await tagsControllerUpdateV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const todosControllerFindAllV1QueryKey = (options?: Options<TodosControllerFindAllV1Data>) =>
+  createQueryKey("todosControllerFindAllV1", options);
+
+/**
+ * List user todos
+ */
+export const todosControllerFindAllV1Options = (options?: Options<TodosControllerFindAllV1Data>) =>
+  queryOptions<
+    TodosControllerFindAllV1Response,
+    DefaultError,
+    TodosControllerFindAllV1Response,
+    ReturnType<typeof todosControllerFindAllV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await todosControllerFindAllV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: todosControllerFindAllV1QueryKey(options),
+  });
+
+/**
+ * Create a todo
+ */
+export const todosControllerCreateV1Mutation = (
+  options?: Partial<Options<TodosControllerCreateV1Data>>,
+): UseMutationOptions<
+  TodosControllerCreateV1Response,
+  DefaultError,
+  Options<TodosControllerCreateV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerCreateV1Response,
+    DefaultError,
+    Options<TodosControllerCreateV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerCreateV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Delete a todo
+ */
+export const todosControllerRemoveV1Mutation = (
+  options?: Partial<Options<TodosControllerRemoveV1Data>>,
+): UseMutationOptions<
+  TodosControllerRemoveV1Response,
+  DefaultError,
+  Options<TodosControllerRemoveV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerRemoveV1Response,
+    DefaultError,
+    Options<TodosControllerRemoveV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerRemoveV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const todosControllerFindOneV1QueryKey = (options: Options<TodosControllerFindOneV1Data>) =>
+  createQueryKey("todosControllerFindOneV1", options);
+
+/**
+ * Get a user todo
+ */
+export const todosControllerFindOneV1Options = (options: Options<TodosControllerFindOneV1Data>) =>
+  queryOptions<
+    TodosControllerFindOneV1Response,
+    DefaultError,
+    TodosControllerFindOneV1Response,
+    ReturnType<typeof todosControllerFindOneV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await todosControllerFindOneV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: todosControllerFindOneV1QueryKey(options),
+  });
+
+/**
+ * Update a todo
+ */
+export const todosControllerUpdateV1Mutation = (
+  options?: Partial<Options<TodosControllerUpdateV1Data>>,
+): UseMutationOptions<
+  TodosControllerUpdateV1Response,
+  DefaultError,
+  Options<TodosControllerUpdateV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerUpdateV1Response,
+    DefaultError,
+    Options<TodosControllerUpdateV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerUpdateV1({
         ...options,
         ...fnOptions,
         throwOnError: true,

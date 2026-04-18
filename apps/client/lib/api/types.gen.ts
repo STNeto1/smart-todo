@@ -76,6 +76,55 @@ export type UpdateTagDto = {
   name?: string;
 };
 
+export type TodoTagResponseDto = {
+  id: string;
+  name: string;
+};
+
+export type TodoResponseDto = {
+  id: string;
+  title: string;
+  isCompleted: boolean;
+  generationSource: "manual" | "ai";
+  tags: Array<TodoTagResponseDto>;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateTodoDto = {
+  /**
+   * Todo title
+   */
+  title: string;
+  /**
+   * Source of generation for this todo
+   */
+  generationSource?: "manual" | "ai";
+  /**
+   * Tag IDs to associate with this todo
+   */
+  tagIds?: Array<string>;
+};
+
+export type UpdateTodoDto = {
+  /**
+   * Todo title
+   */
+  title?: string;
+  /**
+   * Whether the todo is completed
+   */
+  isCompleted?: boolean;
+  /**
+   * Source of generation for this todo
+   */
+  generationSource?: "manual" | "ai";
+  /**
+   * Replaces all associated tags with this list
+   */
+  tagIds?: Array<string>;
+};
+
 export type AppControllerGetHelloV1Data = {
   body?: never;
   path?: never;
@@ -387,3 +436,126 @@ export type TagsControllerUpdateV1Responses = {
 
 export type TagsControllerUpdateV1Response =
   TagsControllerUpdateV1Responses[keyof TagsControllerUpdateV1Responses];
+
+export type TodosControllerFindAllV1Data = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/todos";
+};
+
+export type TodosControllerFindAllV1Responses = {
+  /**
+   * Returns all todos for the authenticated user
+   */
+  200: Array<TodoResponseDto>;
+};
+
+export type TodosControllerFindAllV1Response =
+  TodosControllerFindAllV1Responses[keyof TodosControllerFindAllV1Responses];
+
+export type TodosControllerCreateV1Data = {
+  body: CreateTodoDto;
+  path?: never;
+  query?: never;
+  url: "/api/v1/todos";
+};
+
+export type TodosControllerCreateV1Errors = {
+  /**
+   * Invalid todo payload or tag IDs
+   */
+  400: unknown;
+};
+
+export type TodosControllerCreateV1Responses = {
+  /**
+   * Todo created successfully
+   */
+  201: TodoResponseDto;
+};
+
+export type TodosControllerCreateV1Response =
+  TodosControllerCreateV1Responses[keyof TodosControllerCreateV1Responses];
+
+export type TodosControllerRemoveV1Data = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/todos/{id}";
+};
+
+export type TodosControllerRemoveV1Errors = {
+  /**
+   * Todo not found
+   */
+  404: unknown;
+};
+
+export type TodosControllerRemoveV1Responses = {
+  /**
+   * Todo deleted successfully
+   */
+  204: void;
+};
+
+export type TodosControllerRemoveV1Response =
+  TodosControllerRemoveV1Responses[keyof TodosControllerRemoveV1Responses];
+
+export type TodosControllerFindOneV1Data = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/todos/{id}";
+};
+
+export type TodosControllerFindOneV1Errors = {
+  /**
+   * Todo not found
+   */
+  404: unknown;
+};
+
+export type TodosControllerFindOneV1Responses = {
+  /**
+   * Returns the requested todo
+   */
+  200: TodoResponseDto;
+};
+
+export type TodosControllerFindOneV1Response =
+  TodosControllerFindOneV1Responses[keyof TodosControllerFindOneV1Responses];
+
+export type TodosControllerUpdateV1Data = {
+  body: UpdateTodoDto;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/todos/{id}";
+};
+
+export type TodosControllerUpdateV1Errors = {
+  /**
+   * Invalid todo payload or tag IDs
+   */
+  400: unknown;
+  /**
+   * Todo not found
+   */
+  404: unknown;
+};
+
+export type TodosControllerUpdateV1Responses = {
+  /**
+   * Todo updated successfully
+   */
+  200: TodoResponseDto;
+};
+
+export type TodosControllerUpdateV1Response =
+  TodosControllerUpdateV1Responses[keyof TodosControllerUpdateV1Responses];

@@ -1,0 +1,520 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useForm } from "@tanstack/react-form";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  tagsControllerFindAllV1Options,
+  todosControllerCreateV1Mutation,
+  todosControllerFindAllV1Options,
+  todosControllerFindAllV1QueryKey,
+  todosControllerRemoveV1Mutation,
+  todosControllerUpdateV1Mutation,
+} from "@/api/@tanstack/react-query.gen";
+import { zCreateTodoDto, zUpdateTodoDto } from "@/api/zod.gen";
+import type { TodoResponseDto } from "@/api/types.gen";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { CheckCircleIcon, PencilIcon, SparklesIcon, Trash2Icon, XCircleIcon } from "lucide-react";
+import { z } from "zod";
+
+const MAX_TODO_TITLE_LENGTH = 200;
+
+type GenerationSource = TodoResponseDto["generationSource"];
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim().length > 0) {
+      return message;
+    }
+    if (Array.isArray(message)) {
+      const joined = message
+        .filter((item): item is string => typeof item === "string")
+        .join(", ")
+        .trim();
+      if (joined.length > 0) {
+        return joined;
+      }
+    }
+  }
+
+  return "An unexpected error occurred";
+}
+
+function sourceLabel(source: GenerationSource): string {
+  return source === "ai" ? "AI" : "Manual";
+}
+
+function toggleTagSelection(current: string[], tagId: string): string[] {
+  return current.includes(tagId) ? current.filter((id) => id !== tagId) : [...current, tagId];
+}
+
+export function TodoManager() {
+  const queryClient = useQueryClient();
+  const { data: todos, isLoading: isLoadingTodos } = useQuery({
+    ...todosControllerFindAllV1Options(),
+    initialData: [],
+  });
+  const { data: tags, isLoading: isLoadingTags } = useQuery({
+    ...tagsControllerFindAllV1Options(),
+    initialData: [],
+  });
+
+  const createMutation = useMutation(todosControllerCreateV1Mutation());
+  const updateMutation = useMutation(todosControllerUpdateV1Mutation());
+  const removeMutation = useMutation(todosControllerRemoveV1Mutation());
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const activeError = createMutation.error ?? updateMutation.error ?? removeMutation.error ?? null;
+
+  const invalidateTodos = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: todosControllerFindAllV1QueryKey(),
+    });
+  };
+
+  const createForm = useForm({
+    defaultValues: {
+      title: "",
+      generationSource: "manual" as GenerationSource,
+      tagIds: [] as string[],
+    } as z.infer<typeof zCreateTodoDto>,
+    validators: {
+      onSubmit: zCreateTodoDto,
+    },
+    onSubmit: async ({ value }) => {
+      await createMutation.mutateAsync({
+        body: {
+          title: value.title.trim(),
+          generationSource: value.generationSource,
+          tagIds: value.tagIds,
+        },
+      });
+
+      setSuccessMessage(`Created todo \"${value.title}\"`);
+      createForm.reset();
+      await invalidateTodos();
+    },
+  });
+
+  const editForm = useForm({
+    defaultValues: {
+      title: "",
+      generationSource: "manual" as GenerationSource,
+      tagIds: [] as string[],
+    } as z.infer<typeof zUpdateTodoDto>,
+    validators: {
+      onSubmit: zUpdateTodoDto,
+    },
+    onSubmit: async ({ value }) => {
+      if (!editingId) {
+        return;
+      }
+
+      setSuccessMessage(null);
+      await updateMutation.mutateAsync({
+        path: { id: editingId },
+        body: {
+          title: value.title,
+          generationSource: value.generationSource,
+          tagIds: value.tagIds,
+        },
+      });
+
+      setSuccessMessage(`Updated todo \"${value.title}\"`);
+      setEditingId(null);
+      editForm.reset();
+      await invalidateTodos();
+    },
+  });
+
+  const stats = useMemo(() => {
+    const completed = todos.filter((item) => item.isCompleted).length;
+    return {
+      total: todos.length,
+      completed,
+      inProgress: todos.length - completed,
+    };
+  }, [todos]);
+
+  const startEditing = (todo: TodoResponseDto) => {
+    setEditingId(todo.id);
+    editForm.setFieldValue("title", todo.title);
+    editForm.setFieldValue("generationSource", todo.generationSource);
+    editForm.setFieldValue(
+      "tagIds",
+      todo.tags.map((item) => item.id),
+    );
+    setSuccessMessage(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    editForm.reset();
+  };
+
+  const handleToggleCompleted = async (todo: TodoResponseDto, checked: boolean) => {
+    setSuccessMessage(null);
+    await updateMutation.mutateAsync({
+      path: { id: todo.id },
+      body: {
+        isCompleted: checked,
+      },
+    });
+
+    setSuccessMessage(`Marked \"${todo.title}\" as ${checked ? "completed" : "in progress"}`);
+    await invalidateTodos();
+  };
+
+  const handleDelete = async (todo: TodoResponseDto) => {
+    if (!confirm(`Delete todo \"${todo.title}\"?`)) {
+      return;
+    }
+
+    setSuccessMessage(null);
+    await removeMutation.mutateAsync({
+      path: { id: todo.id },
+    });
+
+    setSuccessMessage(`Deleted todo \"${todo.title}\"`);
+    if (editingId === todo.id) {
+      cancelEditing();
+    }
+    await invalidateTodos();
+  };
+
+  if (isLoadingTodos || isLoadingTags) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <div className="flex items-center justify-center">
+            <Spinner className="size-6" />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Total Todos</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.total}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Completed</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.completed}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">In Progress</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{stats.inProgress}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Todo List</CardTitle>
+          <CardDescription>
+            Create, complete, edit, and organize your tasks with tags.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {activeError && (
+            <Alert variant="destructive">
+              <XCircleIcon className="size-4" />
+              <AlertDescription>{getErrorMessage(activeError)}</AlertDescription>
+            </Alert>
+          )}
+
+          {successMessage && (
+            <Alert>
+              <CheckCircleIcon className="size-4" />
+              <AlertDescription>{successMessage}</AlertDescription>
+            </Alert>
+          )}
+
+          <form
+            className="rounded-md border p-4 space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              createForm.handleSubmit();
+            }}
+          >
+            <h3 className="text-sm font-medium">Add Todo</h3>
+            <div className="flex flex-col gap-3 lg:flex-row">
+              <createForm.Field name="title">
+                {(field) => (
+                  <Input
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    onBlur={field.handleBlur}
+                    placeholder="What needs to be done?"
+                    maxLength={MAX_TODO_TITLE_LENGTH}
+                    disabled={createMutation.isPending}
+                    className="flex-1"
+                  />
+                )}
+              </createForm.Field>
+
+              <createForm.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
+                {([canSubmit, isSubmitting]) => (
+                  <Button
+                    type="submit"
+                    disabled={!canSubmit || isSubmitting || createMutation.isPending}
+                    className="lg:w-40"
+                  >
+                    {createMutation.isPending ? (
+                      <>
+                        <Spinner className="mr-2 size-4" />
+                        Creating...
+                      </>
+                    ) : (
+                      "Create Todo"
+                    )}
+                  </Button>
+                )}
+              </createForm.Subscribe>
+            </div>
+
+            <createForm.Field name="tagIds">
+              {(field) => (
+                <div className="space-y-2">
+                  <p className="text-muted-foreground text-xs">Tags</p>
+                  {(tags ?? []).length === 0 ? (
+                    <p className="text-muted-foreground text-sm">No tags available yet.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {tags.map((tag) => {
+                        const selected = field.state.value?.includes(tag.id) ?? false;
+                        return (
+                          <Button
+                            key={tag.id}
+                            size="sm"
+                            variant={selected ? "default" : "outline"}
+                            onClick={() =>
+                              field.handleChange(
+                                toggleTagSelection(field.state.value ?? [], tag.id),
+                              )
+                            }
+                            type="button"
+                            disabled={createMutation.isPending}
+                          >
+                            {tag.name}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </createForm.Field>
+          </form>
+
+          <div className="space-y-3">
+            {todos.length === 0 ? (
+              <div className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
+                No todos yet. Create your first todo above.
+              </div>
+            ) : (
+              todos.map((todo) => {
+                const isEditing = editingId === todo.id;
+                const isMutating = updateMutation.isPending || removeMutation.isPending;
+
+                return (
+                  <div key={todo.id} className="rounded-md border p-4 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <Checkbox
+                        checked={todo.isCompleted}
+                        onCheckedChange={(value) => handleToggleCompleted(todo, !!value)}
+                        disabled={isMutating}
+                        aria-label={`Mark ${todo.title} as complete`}
+                      />
+
+                      <div className="flex-1 space-y-3">
+                        {isEditing ? (
+                          <form
+                            className="space-y-3"
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              editForm.handleSubmit();
+                            }}
+                          >
+                            <editForm.Field name="title">
+                              {(field) => (
+                                <Input
+                                  value={field.state.value}
+                                  onChange={(e) => field.handleChange(e.target.value)}
+                                  onBlur={field.handleBlur}
+                                  maxLength={MAX_TODO_TITLE_LENGTH}
+                                  disabled={isMutating}
+                                />
+                              )}
+                            </editForm.Field>
+
+                            <editForm.Field name="tagIds">
+                              {(field) => (
+                                <div className="space-y-2">
+                                  <p className="text-muted-foreground text-xs">Tags</p>
+                                  {tags.length === 0 ? (
+                                    <p className="text-muted-foreground text-sm">
+                                      No tags available yet.
+                                    </p>
+                                  ) : (
+                                    <div className="flex flex-wrap gap-2">
+                                      {tags.map((tag) => {
+                                        const selected = field.state.value?.includes(tag.id);
+                                        return (
+                                          <Button
+                                            key={tag.id}
+                                            size="sm"
+                                            variant={selected ? "default" : "outline"}
+                                            onClick={() =>
+                                              field.handleChange(
+                                                toggleTagSelection(field.state.value ?? [], tag.id),
+                                              )
+                                            }
+                                            type="button"
+                                            disabled={isMutating}
+                                          >
+                                            {tag.name}
+                                          </Button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </editForm.Field>
+
+                            <div className="flex items-center gap-2 justify-end">
+                              <editForm.Subscribe
+                                selector={(state) => [state.canSubmit, state.isSubmitting]}
+                              >
+                                {([canSubmit, isSubmitting]) => (
+                                  <Button
+                                    size="sm"
+                                    type="submit"
+                                    disabled={!canSubmit || isSubmitting || isMutating}
+                                  >
+                                    {updateMutation.isPending ? "Saving..." : "Save"}
+                                  </Button>
+                                )}
+                              </editForm.Subscribe>
+                              <Button
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                                onClick={cancelEditing}
+                                disabled={isMutating}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p
+                                className={
+                                  todo.isCompleted ? "text-muted-foreground line-through" : ""
+                                }
+                              >
+                                {todo.title}
+                              </p>
+                              <Badge
+                                variant={todo.generationSource === "ai" ? "default" : "outline"}
+                              >
+                                {todo.generationSource === "ai" && (
+                                  <SparklesIcon className="size-3" />
+                                )}
+                                {sourceLabel(todo.generationSource)}
+                              </Badge>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {todo.tags.length === 0 ? (
+                                <span className="text-muted-foreground text-xs">No tags</span>
+                              ) : (
+                                todo.tags.map((tag) => (
+                                  <Badge key={tag.id} variant="secondary">
+                                    {tag.name}
+                                  </Badge>
+                                ))
+                              )}
+                            </div>
+                            <p className="text-muted-foreground text-xs">
+                              Created {new Date(todo.createdAt).toLocaleDateString()}
+                            </p>
+                            <div className="flex items-center gap-2 justify-end">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => startEditing(todo)}
+                                disabled={isMutating}
+                              >
+                                <PencilIcon className="mr-1 size-3.5" />
+                                Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => handleDelete(todo)}
+                                disabled={isMutating}
+                              >
+                                {removeMutation.isPending ? (
+                                  "Deleting..."
+                                ) : (
+                                  <>
+                                    <Trash2Icon className="mr-1 size-3.5" />
+                                    Delete
+                                  </>
+                                )}
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

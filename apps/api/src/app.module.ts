@@ -13,6 +13,7 @@ import { DrizzleModule } from "./database/drizzle.module";
 import { auth } from "./auth";
 import { LLMModule } from "./llm/llm.module";
 import { TagsModule } from "./tags/tags.module";
+import { TodosModule } from "./todos/todos.module";
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { TagsModule } from "./tags/tags.module";
     LoggerModule.forRoot(),
     LLMModule,
     TagsModule,
+    TodosModule,
     AuthModule.forRoot({
       auth,
       bodyParser: {

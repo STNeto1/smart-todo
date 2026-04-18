@@ -10,6 +10,7 @@ export default defineConfig({
     },
     "@hey-api/typescript",
     "@hey-api/sdk",
+    "zod",
     {
       name: "@tanstack/react-query",
       queryOptions: true,

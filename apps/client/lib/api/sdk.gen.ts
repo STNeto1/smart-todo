@@ -35,6 +35,20 @@ import type {
   TagsControllerUpdateV1Data,
   TagsControllerUpdateV1Errors,
   TagsControllerUpdateV1Responses,
+  TodosControllerCreateV1Data,
+  TodosControllerCreateV1Errors,
+  TodosControllerCreateV1Responses,
+  TodosControllerFindAllV1Data,
+  TodosControllerFindAllV1Responses,
+  TodosControllerFindOneV1Data,
+  TodosControllerFindOneV1Errors,
+  TodosControllerFindOneV1Responses,
+  TodosControllerRemoveV1Data,
+  TodosControllerRemoveV1Errors,
+  TodosControllerRemoveV1Responses,
+  TodosControllerUpdateV1Data,
+  TodosControllerUpdateV1Errors,
+  TodosControllerUpdateV1Responses,
 } from "./types.gen";
 
 export type Options<
@@ -233,6 +247,90 @@ export const tagsControllerUpdateV1 = <ThrowOnError extends boolean = false>(
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/tags/{id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List user todos
+ */
+export const todosControllerFindAllV1 = <ThrowOnError extends boolean = false>(
+  options?: Options<TodosControllerFindAllV1Data, ThrowOnError>,
+) =>
+  (options?.client ?? client).get<TodosControllerFindAllV1Responses, unknown, ThrowOnError>({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos",
+    ...options,
+  });
+
+/**
+ * Create a todo
+ */
+export const todosControllerCreateV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerCreateV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    TodosControllerCreateV1Responses,
+    TodosControllerCreateV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Delete a todo
+ */
+export const todosControllerRemoveV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerRemoveV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).delete<
+    TodosControllerRemoveV1Responses,
+    TodosControllerRemoveV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/{id}",
+    ...options,
+  });
+
+/**
+ * Get a user todo
+ */
+export const todosControllerFindOneV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerFindOneV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    TodosControllerFindOneV1Responses,
+    TodosControllerFindOneV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/{id}",
+    ...options,
+  });
+
+/**
+ * Update a todo
+ */
+export const todosControllerUpdateV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerUpdateV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).patch<
+    TodosControllerUpdateV1Responses,
+    TodosControllerUpdateV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/{id}",
     ...options,
     headers: {
       "Content-Type": "application/json",

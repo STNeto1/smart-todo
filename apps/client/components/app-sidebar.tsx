@@ -32,16 +32,6 @@ const navData = {
       icon: <LayoutDashboardIcon />,
     },
     {
-      title: "My Tasks",
-      url: "/tasks",
-      icon: <ListTodoIcon />,
-    },
-    {
-      title: "Calendar",
-      url: "/calendar",
-      icon: <CalendarIcon />,
-    },
-    {
       title: "AI Providers",
       url: "/settings/ai",
       icon: <BotIcon />,

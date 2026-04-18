@@ -107,10 +107,62 @@ export const tag = sqliteTable(
   ],
 );
 
+export const generationSourceValues = ["manual", "ai"] as const;
+
+export const todo = sqliteTable(
+  "todo",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    isCompleted: integer("is_completed", { mode: "boolean" }).default(false).notNull(),
+    generationSource: text("generation_source", {
+      enum: generationSourceValues,
+    })
+      .default("manual")
+      .notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("todo_userId_idx").on(table.userId),
+    index("todo_createdAt_idx").on(table.createdAt),
+  ],
+);
+
+export const todoTag = sqliteTable(
+  "todo_tag",
+  {
+    id: text("id").primaryKey(),
+    todoId: text("todo_id")
+      .notNull()
+      .references(() => todo.id, { onDelete: "cascade" }),
+    tagId: text("tag_id")
+      .notNull()
+      .references(() => tag.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index("todo_tag_todoId_idx").on(table.todoId),
+    index("todo_tag_tagId_idx").on(table.tagId),
+    uniqueIndex("todo_tag_todo_id_tag_id_unique").on(table.todoId, table.tagId),
+  ],
+);
+
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
   tags: many(tag),
+  todos: many(todo),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -131,6 +183,25 @@ export const tagRelations = relations(tag, ({ one }) => ({
   user: one(user, {
     fields: [tag.userId],
     references: [user.id],
+  }),
+}));
+
+export const todoRelations = relations(todo, ({ one, many }) => ({
+  user: one(user, {
+    fields: [todo.userId],
+    references: [user.id],
+  }),
+  todoTags: many(todoTag),
+}));
+
+export const todoTagRelations = relations(todoTag, ({ one }) => ({
+  todo: one(todo, {
+    fields: [todoTag.todoId],
+    references: [todo.id],
+  }),
+  tag: one(tag, {
+    fields: [todoTag.tagId],
+    references: [tag.id],
   }),
 }));
 
