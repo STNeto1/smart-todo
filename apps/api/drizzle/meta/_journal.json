@@ -29,6 +29,13 @@
       "when": 1776537610517,
       "tag": "0003_swift_microchip",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1776539465094,
+      "tag": "0004_narrow_thor",
+      "breakpoints": true
     }
   ]
 }

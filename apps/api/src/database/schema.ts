@@ -246,11 +246,10 @@ export const llmConfig = sqliteTable(
     id: text("id").primaryKey(),
     userId: text("user_id")
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" })
-      .unique(),
+      .references(() => user.id, { onDelete: "cascade" }),
     provider: text("provider").notNull(), // "openai" or "anthropic"
     apiKey: text("api_key").notNull(), // Encrypted
-    description: text("description"), // User-provided label
+    description: text("description").notNull(), // User-provided label
     isEnabled: integer("is_enabled", { mode: "boolean" }).default(true).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
@@ -260,7 +259,10 @@ export const llmConfig = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index("llm_config_userId_idx").on(table.userId)],
+  (table) => [
+    index("llm_config_userId_idx").on(table.userId),
+    index("llm_config_userId_provider_idx").on(table.userId, table.provider),
+  ],
 );
 
 export const llmConfigRelations = relations(llmConfig, ({ one }) => ({

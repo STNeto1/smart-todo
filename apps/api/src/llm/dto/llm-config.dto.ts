@@ -1,4 +1,4 @@
-import { IsString, IsEnum, IsOptional, IsBoolean } from "class-validator";
+import { IsString, IsEnum, IsOptional, IsBoolean, IsNotEmpty, IsUUID } from "class-validator";
 import { ApiProperty } from "@nestjs/swagger";
 
 export enum LLMProvider {
@@ -41,11 +41,10 @@ export class CreateLLMConfigDto {
   @ApiProperty({
     description: "Description/label for this configuration",
     example: "Work Account",
-    required: false,
   })
   @IsString()
-  @IsOptional()
-  description?: string;
+  @IsNotEmpty()
+  description: string;
 
   @ApiProperty({
     description: "Whether this configuration is enabled",
@@ -59,40 +58,13 @@ export class CreateLLMConfigDto {
 
 export class UpdateLLMConfigDto {
   @ApiProperty({
-    description: "LLM provider",
-    enum: LLMProvider,
-    example: LLMProvider.OPENAI,
-    required: false,
-  })
-  @IsEnum(LLMProvider)
-  @IsOptional()
-  provider?: LLMProvider;
-
-  @ApiProperty({
-    description: "API key for the provider",
-    example: "sk-...",
-    required: false,
-  })
-  @IsString()
-  @IsOptional()
-  apiKey?: string;
-
-  @ApiProperty({
-    description: "Model to use",
-    example: "gpt-4o",
-    required: false,
-  })
-  @IsString()
-  @IsOptional()
-  model?: string;
-
-  @ApiProperty({
     description: "Description/label for this configuration",
     example: "Work Account",
     required: false,
   })
   @IsString()
   @IsOptional()
+  @IsNotEmpty()
   description?: string;
 
   @ApiProperty({
@@ -113,7 +85,7 @@ export class LLMConfigResponseDto {
   provider: LLMProvider;
 
   @ApiProperty()
-  description: string | null;
+  description: string;
 
   @ApiProperty()
   isEnabled: boolean;
@@ -123,4 +95,12 @@ export class LLMConfigResponseDto {
 
   @ApiProperty()
   updatedAt: Date;
+}
+
+export class LLMConfigParamsDto {
+  @ApiProperty({
+    description: "LLM configuration ID",
+  })
+  @IsUUID()
+  id: string;
 }

@@ -1,12 +1,6 @@
-import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  Inject,
-  BadRequestException,
-} from "@nestjs/common";
+import { Injectable, NotFoundException, Inject, BadRequestException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { DrizzleAsyncProvider } from "../database/drizzle.provider";
 import { llmConfig } from "../database/schema";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
@@ -78,147 +72,117 @@ export class LLMConfigService {
     };
   }
 
-  async getConfig(userId: string): Promise<LLMConfigResponseDto | null> {
+  private async findOwnedConfigOrThrow(userId: string, configId: string) {
     const result = await this.db
       .select()
       .from(llmConfig)
-      .where(eq(llmConfig.userId, userId))
+      .where(and(eq(llmConfig.userId, userId), eq(llmConfig.id, configId)))
       .limit(1);
 
     if (result.length === 0) {
-      return null;
-    }
-
-    return this.toResponseDto(result[0]);
-  }
-
-  async createConfig(userId: string, dto: CreateLLMConfigDto): Promise<LLMConfigResponseDto> {
-    // Test connection and encrypt API key outside of transaction
-    await this.testConnection(dto.provider, dto.apiKey);
-    const encryptedApiKey = this.encryptApiKey(dto.apiKey);
-
-    // Database operations inside async transaction
-    return await this.db.transaction(async (tx) => {
-      // Check if user already has a config
-      const existing = await tx
-        .select()
-        .from(llmConfig)
-        .where(eq(llmConfig.userId, userId))
-        .limit(1);
-
-      if (existing.length > 0) {
-        throw new ConflictException("User already has an LLM configuration");
-      }
-
-      const id = crypto.randomUUID();
-
-      await tx.insert(llmConfig).values({
-        id,
-        userId,
-        provider: dto.provider,
-        apiKey: encryptedApiKey,
-        description: dto.description ?? null,
-        isEnabled: dto.isEnabled ?? true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-
-      return this.toResponseDto({
-        id,
-        userId,
-        provider: dto.provider,
-        apiKey: encryptedApiKey,
-        description: dto.description ?? null,
-        isEnabled: dto.isEnabled ?? true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    });
-  }
-
-  async updateConfig(userId: string, dto: UpdateLLMConfigDto): Promise<LLMConfigResponseDto> {
-    // Fetch current config outside of transaction to check existence and get current values
-    const existingResult = await this.db
-      .select()
-      .from(llmConfig)
-      .where(eq(llmConfig.userId, userId))
-      .limit(1);
-
-    if (existingResult.length === 0) {
       throw new NotFoundException("LLM configuration not found");
     }
 
-    const currentConfig = existingResult[0];
-    const provider = dto.provider ?? (currentConfig.provider as LLMProvider);
+    return result[0];
+  }
 
-    // Test connection and encrypt new API key outside of transaction
-    let encryptedApiKey = currentConfig.apiKey;
-    if (dto.apiKey) {
-      await this.testConnection(provider, dto.apiKey);
-      encryptedApiKey = this.encryptApiKey(dto.apiKey);
-    }
+  async listConfigs(userId: string): Promise<LLMConfigResponseDto[]> {
+    const result = await this.db
+      .select()
+      .from(llmConfig)
+      .where(eq(llmConfig.userId, userId));
+
+    return result.map((config) => this.toResponseDto(config));
+  }
+
+  async getConfig(userId: string, configId: string): Promise<LLMConfigResponseDto> {
+    const config = await this.findOwnedConfigOrThrow(userId, configId);
+    return this.toResponseDto(config);
+  }
+
+  async createConfig(userId: string, dto: CreateLLMConfigDto): Promise<LLMConfigResponseDto> {
+    await this.testConnection(dto.provider, dto.apiKey);
+    const encryptedApiKey = this.encryptApiKey(dto.apiKey);
+    const now = new Date();
+    const id = crypto.randomUUID();
+
+    await this.db.insert(llmConfig).values({
+      id,
+      userId,
+      provider: dto.provider,
+      apiKey: encryptedApiKey,
+      description: dto.description,
+      isEnabled: dto.isEnabled ?? true,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return this.toResponseDto({
+      id,
+      userId,
+      provider: dto.provider,
+      apiKey: encryptedApiKey,
+      description: dto.description,
+      isEnabled: dto.isEnabled ?? true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  async updateConfig(
+    userId: string,
+    configId: string,
+    dto: UpdateLLMConfigDto,
+  ): Promise<LLMConfigResponseDto> {
+    const currentConfig = await this.findOwnedConfigOrThrow(userId, configId);
 
     const updateData: Partial<typeof llmConfig.$inferInsert> = {
-      provider,
-      apiKey: encryptedApiKey,
       updatedAt: new Date(),
     };
 
     if (dto.description !== undefined) {
-      updateData.description = dto.description ?? null;
+      updateData.description = dto.description;
     }
 
     if (dto.isEnabled !== undefined) {
       updateData.isEnabled = dto.isEnabled;
     }
 
-    // Database operations inside async transaction
-    return await this.db.transaction(async (tx) => {
-      await tx.update(llmConfig).set(updateData).where(eq(llmConfig.userId, userId));
+    await this.db
+      .update(llmConfig)
+      .set(updateData)
+      .where(and(eq(llmConfig.userId, userId), eq(llmConfig.id, configId)));
 
-      return this.toResponseDto({
-        ...currentConfig,
-        ...updateData,
-        description: updateData.description ?? currentConfig.description,
-        isEnabled: updateData.isEnabled ?? currentConfig.isEnabled,
-      } as typeof llmConfig.$inferSelect);
-    });
+    return this.toResponseDto({
+      ...currentConfig,
+      ...updateData,
+      provider: currentConfig.provider as LLMProvider,
+      apiKey: currentConfig.apiKey,
+      description: updateData.description ?? currentConfig.description,
+      isEnabled: updateData.isEnabled ?? currentConfig.isEnabled,
+      updatedAt: updateData.updatedAt ?? currentConfig.updatedAt,
+    } as typeof llmConfig.$inferSelect);
   }
 
-  async deleteConfig(userId: string): Promise<void> {
-    // Check if config exists first
-    const existingResult = await this.db
-      .select()
-      .from(llmConfig)
-      .where(eq(llmConfig.userId, userId))
-      .limit(1);
+  async deleteConfig(userId: string, configId: string): Promise<void> {
+    await this.findOwnedConfigOrThrow(userId, configId);
 
-    if (existingResult.length === 0) {
-      throw new NotFoundException("LLM configuration not found");
-    }
-
-    // Delete inside async transaction
-    await this.db.transaction(async (tx) => {
-      await tx.delete(llmConfig).where(eq(llmConfig.userId, userId));
-    });
+    await this.db
+      .delete(llmConfig)
+      .where(and(eq(llmConfig.userId, userId), eq(llmConfig.id, configId)));
   }
 
-  async getDecryptedApiKey(userId: string): Promise<string | null> {
+  async getDecryptedApiKey(userId: string, configId: string): Promise<string | null> {
     const result = await this.db
       .select()
       .from(llmConfig)
-      .where(eq(llmConfig.userId, userId))
+      .where(and(eq(llmConfig.userId, userId), eq(llmConfig.id, configId)))
       .limit(1);
 
-    if (result.length === 0) {
+    if (result.length === 0 || !result[0].isEnabled) {
       return null;
     }
 
-    const config = result[0];
-    if (!config.isEnabled) {
-      return null;
-    }
-
-    return this.decryptApiKey(config.apiKey);
+    return this.decryptApiKey(result[0].apiKey);
   }
 }
