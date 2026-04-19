@@ -33,9 +33,10 @@ import type {
 } from "@/api/types.gen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -46,8 +47,16 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { CheckCircleIcon, PencilIcon, SparklesIcon, Trash2Icon, XCircleIcon } from "lucide-react";
+import {
+  CheckCircleIcon,
+  ChevronDownIcon,
+  PencilIcon,
+  SparklesIcon,
+  Trash2Icon,
+  XCircleIcon,
+} from "lucide-react";
 import { z } from "zod";
+import { cn } from "@/lib/utils";
 
 const MAX_TODO_TITLE_LENGTH = 200;
 const MAX_TODO_COMMENT_LENGTH = 1000;
@@ -503,42 +512,52 @@ export function TodoManager() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Total Todos</CardTitle>
+    <div className="space-y-8 animate-fade-in">
+      <div className="grid gap-5 md:grid-cols-3">
+        <Card className="stagger-item">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+              Total Todos
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.total}</div>
+            <div className="text-4xl font-display font-semibold tracking-tight">{stats.total}</div>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Completed</CardTitle>
+        <Card className="stagger-item">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+              Completed
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.completed}</div>
+            <div className="text-4xl font-display font-semibold tracking-tight text-accent">
+              {stats.completed}
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">In Progress</CardTitle>
+        <Card className="stagger-item">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+              In Progress
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats.inProgress}</div>
+            <div className="text-4xl font-display font-semibold tracking-tight">
+              {stats.inProgress}
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card>
+      <Card className="stagger-item">
         <CardHeader>
-          <CardTitle>Todo List</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-2xl">Your Tasks</CardTitle>
+          <CardDescription className="text-base">
             Create, complete, edit, and organize your tasks with tags.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-8">
           {activeErrorMessage && (
             <Alert variant="destructive">
               <XCircleIcon className="size-4" />
@@ -554,15 +573,15 @@ export function TodoManager() {
           )}
 
           <form
-            className="rounded-md border p-4 space-y-4"
+            className="rounded-xl border-2 border-border p-6 space-y-5 bg-muted/30 transition-all hover:border-foreground/20"
             onSubmit={(event) => {
               event.preventDefault();
               event.stopPropagation();
               createForm.handleSubmit();
             }}
           >
-            <h3 className="text-sm font-medium">Add Todo</h3>
-            <div className="flex flex-col gap-3 lg:flex-row">
+            <h3 className="text-base font-semibold font-heading">Add New Task</h3>
+            <div className="flex flex-col gap-4 sm:flex-row">
               <createForm.Field name="title">
                 {(field) => (
                   <Input
@@ -582,15 +601,15 @@ export function TodoManager() {
                   <Button
                     type="submit"
                     disabled={!canSubmit || isSubmitting || createMutation.isPending}
-                    className="lg:w-40"
+                    className="w-full sm:w-auto sm:min-w-[160px]"
                   >
                     {createMutation.isPending ? (
                       <>
-                        <Spinner className="mr-2 size-4" />
+                        <Spinner className="size-4" />
                         Creating...
                       </>
                     ) : (
-                      "Create Todo"
+                      "Create Task"
                     )}
                   </Button>
                 )}
@@ -631,11 +650,17 @@ export function TodoManager() {
             </createForm.Field>
           </form>
 
-          <div className="rounded-md border p-4 space-y-3">
-            <h3 className="text-sm font-medium">AI Generate</h3>
-            <p className="text-muted-foreground text-xs">
-              Generates and persists todos, tags, and comments from your prompt.
-            </p>
+          <div className="rounded-xl border-2 border-accent/30 p-8 space-y-5 bg-gradient-to-br from-accent/5 via-accent/[0.02] to-transparent relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-64 h-64 bg-accent/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
+            <div className="relative">
+              <div className="flex items-center gap-3 mb-2">
+                <SparklesIcon className="size-6 text-accent" />
+                <h3 className="text-xl font-semibold font-heading">AI Generation</h3>
+              </div>
+              <p className="text-muted-foreground text-sm leading-relaxed">
+                Let AI create intelligent tasks, tags, and comments from your description.
+              </p>
+            </div>
 
             {activeModelsError && (
               <Alert variant="destructive">
@@ -644,16 +669,19 @@ export function TodoManager() {
               </Alert>
             )}
 
-            <Textarea
-              value={aiPrompt}
-              onChange={(event) => setAiPrompt(event.target.value)}
-              placeholder="Describe what you need to get done"
-              maxLength={2000}
-              disabled={isGenerating}
-            />
+            <div className="relative">
+              <Textarea
+                value={aiPrompt}
+                onChange={(event) => setAiPrompt(event.target.value)}
+                placeholder="Describe what you need to get done, and AI will create organized tasks for you..."
+                maxLength={2000}
+                disabled={isGenerating}
+                className="min-h-28 resize-none bg-background/50"
+              />
+            </div>
 
-            <div className="space-y-1.5">
-              <p className="text-muted-foreground text-xs">Generation Mode</p>
+            <div className="space-y-2">
+              <p className="text-muted-foreground text-sm font-medium">Generation Mode</p>
               <Select
                 value={generationMode}
                 onValueChange={(value) => setGenerationMode((value ?? "async") as GenerationMode)}
@@ -669,9 +697,9 @@ export function TodoManager() {
               </Select>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="space-y-1.5">
-                <p className="text-muted-foreground text-xs">Connection</p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-2">
+                <p className="text-muted-foreground text-sm font-medium">Connection</p>
                 <Select
                   value={aiConnectionId}
                   onValueChange={handleConnectionChange}
@@ -692,8 +720,8 @@ export function TodoManager() {
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
-                <p className="text-muted-foreground text-xs">Model</p>
+              <div className="space-y-2">
+                <p className="text-muted-foreground text-sm font-medium">Model</p>
                 <Select
                   value={aiModel}
                   onValueChange={(value) => setAiModel(value ?? "")}
@@ -717,8 +745,8 @@ export function TodoManager() {
                 </Select>
               </div>
 
-              <div className="space-y-1.5">
-                <p className="text-muted-foreground text-xs">Count</p>
+              <div className="space-y-2">
+                <p className="text-muted-foreground text-sm font-medium">Count</p>
                 <Select
                   value={aiCount}
                   onValueChange={(value) => setAiCount(value ?? "3")}
@@ -756,26 +784,41 @@ export function TodoManager() {
               </p>
             )}
 
-            <div className="flex justify-end">
-              <Button onClick={handleGenerate} disabled={!canGenerateSync}>
+            <div className="flex justify-end pt-2">
+              <Button
+                onClick={handleGenerate}
+                disabled={!canGenerateSync}
+                size="lg"
+                className="gap-2 w-full sm:w-auto"
+              >
                 {isGenerating ? (
                   <>
-                    <Spinner className="mr-2 size-4" />
+                    <Spinner className="size-4" />
                     {generationMode === "async" ? "Queueing..." : "Generating..."}
                   </>
-                ) : generationMode === "async" ? (
-                  "Generate (Async)"
                 ) : (
-                  "Generate (Sync)"
+                  <>
+                    <SparklesIcon className="size-4" />
+                    Generate Tasks
+                  </>
                 )}
               </Button>
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             {_activity.length === 0 ? (
-              <div className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
-                No todos or generation jobs yet. Create a todo or generate with AI above.
+              <div className="text-muted-foreground rounded-xl border-2 border-dashed p-12 text-center">
+                <div className="max-w-md mx-auto space-y-3">
+                  <div className="text-4xl">📝</div>
+                  <h4 className="text-lg font-semibold font-heading text-foreground">
+                    No tasks yet
+                  </h4>
+                  <p className="text-sm leading-relaxed">
+                    Start by creating a task manually or use AI to generate intelligent tasks from
+                    your description.
+                  </p>
+                </div>
               </div>
             ) : (
               _activity.map((item) => {
@@ -784,22 +827,34 @@ export function TodoManager() {
                   return (
                     <div
                       key={`job-${job.id}`}
-                      className="rounded-md border border-dashed bg-muted/30 p-4 space-y-2"
+                      className="rounded-xl border-2 border-dashed border-accent/40 bg-accent/5 p-6 space-y-3 animate-slide-up"
                     >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <SparklesIcon className="size-4" />
-                        <span className="text-sm font-medium">AI generation</span>
-                        <Badge variant={job.status === "failed" ? "destructive" : "secondary"}>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-2">
+                          <SparklesIcon className="size-5 text-accent" />
+                          <span className="text-base font-semibold font-heading">
+                            AI Generation
+                          </span>
+                        </div>
+                        <Badge
+                          variant={job.status === "failed" ? "destructive" : "default"}
+                          className="capitalize"
+                        >
                           {job.status}
                         </Badge>
                         {(job.status === "queued" || job.status === "running") && (
-                          <Spinner className="size-4" />
+                          <Spinner className="size-4 text-accent" />
                         )}
                       </div>
-                      <p className="text-muted-foreground text-xs line-clamp-3">{job.prompt}</p>
-                      <p className="text-muted-foreground text-xs">
-                        {job.model} · {job.count} todo(s) ·{" "}
-                        {new Date(item.createdAt).toLocaleString()}
+                      <p className="text-foreground text-sm leading-relaxed line-clamp-2">
+                        {job.prompt}
+                      </p>
+                      <p className="text-muted-foreground text-xs flex items-center gap-2">
+                        <span>{job.model}</span>
+                        <span>·</span>
+                        <span>{job.count} tasks</span>
+                        <span>·</span>
+                        <span>{new Date(item.createdAt).toLocaleString()}</span>
                       </p>
                       {job.error ? (
                         <Alert variant="destructive">
@@ -827,316 +882,360 @@ export function TodoManager() {
                 const draftCommentSource = commentSources[todo.id] ?? "manual";
 
                 return (
-                  <div key={todo.id} className="rounded-md border p-4 space-y-3">
-                    <div className="flex items-start gap-3">
-                      <Checkbox
-                        checked={todo.isCompleted}
-                        onCheckedChange={(value) => handleToggleCompleted(todo, !!value)}
-                        disabled={isMutating}
-                        aria-label={`Mark ${todo.title} as complete`}
-                      />
+                  <Collapsible
+                    key={`${todo.id}-${todo.isCompleted}`}
+                    defaultOpen={!todo.isCompleted}
+                  >
+                    <div className="rounded-xl border-2 bg-card p-6 space-y-4 transition-all hover:shadow-[var(--shadow-medium)] hover:border-foreground/20 animate-slide-up">
+                      <div className="flex items-start gap-4">
+                        <Checkbox
+                          checked={todo.isCompleted}
+                          onCheckedChange={(value) => handleToggleCompleted(todo, !!value)}
+                          disabled={isMutating}
+                          aria-label={`Mark ${todo.title} as complete`}
+                        />
 
-                      <div className="flex-1 space-y-3">
-                        {isEditing ? (
-                          <form
-                            className="space-y-3"
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              editForm.handleSubmit();
-                            }}
-                          >
-                            <editForm.Field name="title">
-                              {(field) => (
-                                <Input
-                                  value={field.state.value}
-                                  onChange={(e) => field.handleChange(e.target.value)}
-                                  onBlur={field.handleBlur}
-                                  maxLength={MAX_TODO_TITLE_LENGTH}
-                                  disabled={isMutating}
-                                />
-                              )}
-                            </editForm.Field>
-
-                            <editForm.Field name="tagIds">
-                              {(field) => (
-                                <div className="space-y-2">
-                                  <p className="text-muted-foreground text-xs">Tags</p>
-                                  {_tags.length === 0 ? (
-                                    <p className="text-muted-foreground text-sm">
-                                      No tags available yet.
-                                    </p>
-                                  ) : (
-                                    <div className="flex flex-wrap gap-2">
-                                      {_tags.map((tag) => {
-                                        const selected = field.state.value?.includes(tag.id);
-                                        return (
-                                          <Button
-                                            key={tag.id}
-                                            size="sm"
-                                            variant={selected ? "default" : "outline"}
-                                            onClick={() =>
-                                              field.handleChange(
-                                                toggleTagSelection(field.state.value ?? [], tag.id),
-                                              )
-                                            }
-                                            type="button"
-                                            disabled={isMutating}
-                                          >
-                                            {tag.name}
-                                          </Button>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </editForm.Field>
-
-                            <div className="flex items-center gap-2 justify-end">
-                              <editForm.Subscribe
-                                selector={(state) => [state.canSubmit, state.isSubmitting]}
-                              >
-                                {([canSubmit, isSubmitting]) => (
-                                  <Button
-                                    size="sm"
-                                    type="submit"
-                                    disabled={!canSubmit || isSubmitting || isMutating}
-                                  >
-                                    {updateMutation.isPending ? "Saving..." : "Save"}
-                                  </Button>
+                        <div className="flex-1 space-y-4">
+                          {isEditing ? (
+                            <form
+                              className="space-y-4"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                editForm.handleSubmit();
+                              }}
+                            >
+                              <editForm.Field name="title">
+                                {(field) => (
+                                  <Input
+                                    value={field.state.value}
+                                    onChange={(e) => field.handleChange(e.target.value)}
+                                    onBlur={field.handleBlur}
+                                    maxLength={MAX_TODO_TITLE_LENGTH}
+                                    disabled={isMutating}
+                                  />
                                 )}
-                              </editForm.Subscribe>
-                              <Button
-                                size="sm"
-                                type="button"
-                                variant="outline"
-                                onClick={cancelEditing}
-                                disabled={isMutating}
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </form>
-                        ) : (
-                          <>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p
-                                className={
-                                  todo.isCompleted ? "text-muted-foreground line-through" : ""
-                                }
-                              >
-                                {todo.title}
-                              </p>
-                              <Badge
-                                variant={todo.generationSource === "ai" ? "default" : "outline"}
-                              >
-                                {todo.generationSource === "ai" && (
-                                  <SparklesIcon className="size-3" />
-                                )}
-                                {sourceLabel(todo.generationSource)}
-                              </Badge>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {todo.tags.length === 0 ? (
-                                <span className="text-muted-foreground text-xs">No tags</span>
-                              ) : (
-                                todo.tags.map((tag) => (
-                                  <Badge key={tag.id} variant="secondary">
-                                    {tag.name}
-                                  </Badge>
-                                ))
-                              )}
-                            </div>
-                            <p className="text-muted-foreground text-xs">
-                              Created {new Date(todo.createdAt).toLocaleDateString()}
-                            </p>
+                              </editForm.Field>
 
-                            <div className="space-y-3 rounded-md border p-3">
-                              <div className="flex items-center justify-between">
-                                <p className="text-sm font-medium">Comments</p>
-                                <span className="text-muted-foreground text-xs">
-                                  {todo.comments.length} total
-                                </span>
-                              </div>
-
-                              {todo.comments.length === 0 ? (
-                                <p className="text-muted-foreground text-xs">No comments yet.</p>
-                              ) : (
-                                <div className="space-y-2">
-                                  {todo.comments.map((comment) => {
-                                    const isEditingComment =
-                                      editingComment?.todoId === todo.id &&
-                                      editingComment.commentId === comment.id;
-                                    const canSaveEditedComment =
-                                      editingCommentContent.trim().length > 0 && !isMutating;
-
-                                    return (
-                                      <div
-                                        key={comment.id}
-                                        className="rounded-md border p-2 space-y-2"
-                                      >
-                                        {isEditingComment ? (
-                                          <>
-                                            <Textarea
-                                              value={editingCommentContent}
-                                              onChange={(e) =>
-                                                setEditingCommentContent(e.target.value)
+                              <editForm.Field name="tagIds">
+                                {(field) => (
+                                  <div className="space-y-2">
+                                    <p className="text-muted-foreground text-xs">Tags</p>
+                                    {_tags.length === 0 ? (
+                                      <p className="text-muted-foreground text-sm">
+                                        No tags available yet.
+                                      </p>
+                                    ) : (
+                                      <div className="flex flex-wrap gap-2">
+                                        {_tags.map((tag) => {
+                                          const selected = field.state.value?.includes(tag.id);
+                                          return (
+                                            <Button
+                                              key={tag.id}
+                                              size="sm"
+                                              variant={selected ? "default" : "outline"}
+                                              onClick={() =>
+                                                field.handleChange(
+                                                  toggleTagSelection(
+                                                    field.state.value ?? [],
+                                                    tag.id,
+                                                  ),
+                                                )
                                               }
-                                              maxLength={MAX_TODO_COMMENT_LENGTH}
+                                              type="button"
                                               disabled={isMutating}
-                                            />
-                                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                              <Select
-                                                value={editingCommentSource}
-                                                onValueChange={(value) =>
-                                                  setEditingCommentSource(value as GenerationSource)
-                                                }
-                                                disabled={isMutating}
-                                              >
-                                                <SelectTrigger className="w-full sm:w-36">
-                                                  <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                  <SelectItem value="manual">Manual</SelectItem>
-                                                  <SelectItem value="ai">AI</SelectItem>
-                                                </SelectContent>
-                                              </Select>
-                                              <div className="flex items-center gap-2 justify-end">
-                                                <Button
-                                                  size="sm"
-                                                  onClick={() => handleUpdateComment(todo)}
-                                                  disabled={!canSaveEditedComment}
-                                                >
-                                                  {updateCommentMutation.isPending
-                                                    ? "Saving..."
-                                                    : "Save"}
-                                                </Button>
-                                                <Button
-                                                  size="sm"
-                                                  variant="outline"
-                                                  onClick={cancelEditingComment}
-                                                  disabled={isMutating}
-                                                >
-                                                  Cancel
-                                                </Button>
-                                              </div>
-                                            </div>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <div className="flex items-center gap-2">
-                                              <Badge
-                                                variant={
-                                                  comment.generationSource === "ai"
-                                                    ? "default"
-                                                    : "outline"
-                                                }
-                                              >
-                                                {comment.generationSource === "ai" && (
-                                                  <SparklesIcon className="size-3" />
-                                                )}
-                                                {sourceLabel(comment.generationSource)}
-                                              </Badge>
-                                              <span className="text-muted-foreground text-xs">
-                                                {new Date(comment.createdAt).toLocaleDateString()}
-                                              </span>
-                                            </div>
-                                            <p className="text-sm whitespace-pre-wrap">
-                                              {comment.content}
-                                            </p>
-                                            <div className="flex items-center gap-2 justify-end">
-                                              <Button
-                                                size="sm"
-                                                variant="outline"
-                                                onClick={() =>
-                                                  startEditingComment(todo.id, comment)
-                                                }
-                                                disabled={isMutating}
-                                              >
-                                                <PencilIcon className="mr-1 size-3.5" />
-                                                Edit
-                                              </Button>
-                                              <Button
-                                                size="sm"
-                                                variant="destructive"
-                                                onClick={() => handleDeleteComment(todo, comment)}
-                                                disabled={isMutating}
-                                              >
-                                                {removeCommentMutation.isPending ? (
-                                                  "Deleting..."
-                                                ) : (
-                                                  <>
-                                                    <Trash2Icon className="mr-1 size-3.5" />
-                                                    Delete
-                                                  </>
-                                                )}
-                                              </Button>
-                                            </div>
-                                          </>
-                                        )}
+                                            >
+                                              {tag.name}
+                                            </Button>
+                                          );
+                                        })}
                                       </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-
-                              <div className="space-y-2">
-                                <Textarea
-                                  value={draftComment}
-                                  onChange={(e) =>
-                                    setCommentDrafts((current) => ({
-                                      ...current,
-                                      [todo.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="Add a comment"
-                                  maxLength={MAX_TODO_COMMENT_LENGTH}
-                                  disabled={isMutating}
-                                />
-                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                  <Button
-                                    size="sm"
-                                    onClick={() => handleCreateComment(todo)}
-                                    disabled={draftComment.trim().length === 0 || isMutating}
-                                  >
-                                    {createCommentMutation.isPending ? "Adding..." : "Add Comment"}
-                                  </Button>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 justify-end">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => startEditing(todo)}
-                                disabled={isMutating}
-                              >
-                                <PencilIcon className="mr-1 size-3.5" />
-                                Edit
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                onClick={() => handleDelete(todo)}
-                                disabled={isMutating}
-                              >
-                                {removeMutation.isPending ? (
-                                  "Deleting..."
-                                ) : (
-                                  <>
-                                    <Trash2Icon className="mr-1 size-3.5" />
-                                    Delete
-                                  </>
+                                    )}
+                                  </div>
                                 )}
-                              </Button>
-                            </div>
-                          </>
-                        )}
+                              </editForm.Field>
+
+                              <div className="flex items-center gap-2 justify-end">
+                                <editForm.Subscribe
+                                  selector={(state) => [state.canSubmit, state.isSubmitting]}
+                                >
+                                  {([canSubmit, isSubmitting]) => (
+                                    <Button
+                                      size="sm"
+                                      type="submit"
+                                      disabled={!canSubmit || isSubmitting || isMutating}
+                                    >
+                                      {updateMutation.isPending ? "Saving..." : "Save"}
+                                    </Button>
+                                  )}
+                                </editForm.Subscribe>
+                                <Button
+                                  size="sm"
+                                  type="button"
+                                  variant="outline"
+                                  onClick={cancelEditing}
+                                  disabled={isMutating}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </form>
+                          ) : (
+                            <>
+                              <div className="space-y-3">
+                                <div className="flex items-center gap-3">
+                                  <CollapsibleTrigger
+                                    className={cn(
+                                      buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                                      "shrink-0 transition-transform data-open:rotate-180",
+                                    )}
+                                  >
+                                    <ChevronDownIcon className="size-4" />
+                                  </CollapsibleTrigger>
+                                  <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+                                    <p
+                                      className={cn(
+                                        "text-base leading-relaxed",
+                                        todo.isCompleted
+                                          ? "text-muted-foreground line-through"
+                                          : "text-foreground",
+                                      )}
+                                    >
+                                      {todo.title}
+                                    </p>
+                                    <Badge
+                                      variant={
+                                        todo.generationSource === "ai" ? "default" : "outline"
+                                      }
+                                    >
+                                      {todo.generationSource === "ai" && (
+                                        <SparklesIcon className="size-3" />
+                                      )}
+                                      {sourceLabel(todo.generationSource)}
+                                    </Badge>
+                                  </div>
+                                </div>
+                                <CollapsibleContent>
+                                  <div className="space-y-3 pt-2">
+                                    <div className="flex flex-wrap gap-2">
+                                      {todo.tags.length === 0 ? (
+                                        <span className="text-muted-foreground text-xs">
+                                          No tags
+                                        </span>
+                                      ) : (
+                                        todo.tags.map((tag) => (
+                                          <Badge key={tag.id} variant="secondary">
+                                            {tag.name}
+                                          </Badge>
+                                        ))
+                                      )}
+                                    </div>
+                                    <p className="text-muted-foreground text-xs">
+                                      Created {new Date(todo.createdAt).toLocaleDateString()}
+                                    </p>
+                                  </div>
+
+                                  <div className="space-y-4 rounded-lg border bg-muted/30 p-4">
+                                    <div className="flex items-center justify-between">
+                                      <p className="text-sm font-semibold">Comments</p>
+                                      <span className="text-muted-foreground text-xs font-medium">
+                                        {todo.comments.length} total
+                                      </span>
+                                    </div>
+
+                                    {todo.comments.length === 0 ? (
+                                      <p className="text-muted-foreground text-xs">
+                                        No comments yet.
+                                      </p>
+                                    ) : (
+                                      <div className="space-y-2">
+                                        {todo.comments.map((comment) => {
+                                          const isEditingComment =
+                                            editingComment?.todoId === todo.id &&
+                                            editingComment.commentId === comment.id;
+                                          const canSaveEditedComment =
+                                            editingCommentContent.trim().length > 0 && !isMutating;
+
+                                          return (
+                                            <div
+                                              key={comment.id}
+                                              className="rounded-lg border bg-background p-3 space-y-3"
+                                            >
+                                              {isEditingComment ? (
+                                                <>
+                                                  <Textarea
+                                                    value={editingCommentContent}
+                                                    onChange={(e) =>
+                                                      setEditingCommentContent(e.target.value)
+                                                    }
+                                                    maxLength={MAX_TODO_COMMENT_LENGTH}
+                                                    disabled={isMutating}
+                                                  />
+                                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                                    <Select
+                                                      value={editingCommentSource}
+                                                      onValueChange={(value) =>
+                                                        setEditingCommentSource(
+                                                          value as GenerationSource,
+                                                        )
+                                                      }
+                                                      disabled={isMutating}
+                                                    >
+                                                      <SelectTrigger className="w-full sm:w-36">
+                                                        <SelectValue />
+                                                      </SelectTrigger>
+                                                      <SelectContent>
+                                                        <SelectItem value="manual">
+                                                          Manual
+                                                        </SelectItem>
+                                                        <SelectItem value="ai">AI</SelectItem>
+                                                      </SelectContent>
+                                                    </Select>
+                                                    <div className="flex items-center gap-2 justify-end">
+                                                      <Button
+                                                        size="sm"
+                                                        onClick={() => handleUpdateComment(todo)}
+                                                        disabled={!canSaveEditedComment}
+                                                      >
+                                                        {updateCommentMutation.isPending
+                                                          ? "Saving..."
+                                                          : "Save"}
+                                                      </Button>
+                                                      <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={cancelEditingComment}
+                                                        disabled={isMutating}
+                                                      >
+                                                        Cancel
+                                                      </Button>
+                                                    </div>
+                                                  </div>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <div className="flex items-center gap-2">
+                                                    <Badge
+                                                      variant={
+                                                        comment.generationSource === "ai"
+                                                          ? "default"
+                                                          : "outline"
+                                                      }
+                                                    >
+                                                      {comment.generationSource === "ai" && (
+                                                        <SparklesIcon className="size-3" />
+                                                      )}
+                                                      {sourceLabel(comment.generationSource)}
+                                                    </Badge>
+                                                    <span className="text-muted-foreground text-xs">
+                                                      {new Date(
+                                                        comment.createdAt,
+                                                      ).toLocaleDateString()}
+                                                    </span>
+                                                  </div>
+                                                  <p className="text-sm whitespace-pre-wrap">
+                                                    {comment.content}
+                                                  </p>
+                                                  <div className="flex items-center gap-2 justify-end">
+                                                    <Button
+                                                      size="sm"
+                                                      variant="outline"
+                                                      onClick={() =>
+                                                        startEditingComment(todo.id, comment)
+                                                      }
+                                                      disabled={isMutating}
+                                                    >
+                                                      <PencilIcon className="mr-1 size-3.5" />
+                                                      Edit
+                                                    </Button>
+                                                    <Button
+                                                      size="sm"
+                                                      variant="destructive"
+                                                      onClick={() =>
+                                                        handleDeleteComment(todo, comment)
+                                                      }
+                                                      disabled={isMutating}
+                                                    >
+                                                      {removeCommentMutation.isPending ? (
+                                                        "Deleting..."
+                                                      ) : (
+                                                        <>
+                                                          <Trash2Icon className="mr-1 size-3.5" />
+                                                          Delete
+                                                        </>
+                                                      )}
+                                                    </Button>
+                                                  </div>
+                                                </>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+
+                                    <div className="space-y-3 pt-2">
+                                      <Textarea
+                                        value={draftComment}
+                                        onChange={(e) =>
+                                          setCommentDrafts((current) => ({
+                                            ...current,
+                                            [todo.id]: e.target.value,
+                                          }))
+                                        }
+                                        placeholder="Add a comment..."
+                                        maxLength={MAX_TODO_COMMENT_LENGTH}
+                                        disabled={isMutating}
+                                        className="min-h-20"
+                                      />
+                                      <div className="flex justify-start">
+                                        <Button
+                                          size="sm"
+                                          onClick={() => handleCreateComment(todo)}
+                                          disabled={draftComment.trim().length === 0 || isMutating}
+                                        >
+                                          {createCommentMutation.isPending
+                                            ? "Adding..."
+                                            : "Add Comment"}
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 justify-end pt-2 border-t">
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => startEditing(todo)}
+                                      disabled={isMutating}
+                                    >
+                                      <PencilIcon className="size-3.5" />
+                                      Edit
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="destructive"
+                                      onClick={() => handleDelete(todo)}
+                                      disabled={isMutating}
+                                    >
+                                      {removeMutation.isPending ? (
+                                        "Deleting..."
+                                      ) : (
+                                        <>
+                                          <Trash2Icon className="size-3.5" />
+                                          Delete
+                                        </>
+                                      )}
+                                    </Button>
+                                  </div>
+                                </CollapsibleContent>
+                              </div>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </Collapsible>
                 );
               })
             )}
