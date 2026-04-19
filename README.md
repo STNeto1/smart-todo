@@ -10,7 +10,7 @@ Monorepo com **NestJS** (`apps/api`) e **Next.js** (`apps/client`): lista de tar
 
 ## Executar com Docker (recomendado para revisão)
 
-1. Na raiz do repositório, crie um ficheiro `.env` a partir do exemplo:
+1. Na raiz do repositório, crie um arquivo `.env` a partir do exemplo:
 
    ```bash
    cp .env.example .env
@@ -34,7 +34,7 @@ Monorepo com **NestJS** (`apps/api`) e **Next.js** (`apps/client`): lista de tar
 
 Na primeira execução, o contentor da API executa **migrations** Drizzle antes de iniciar o Nest. Os dados SQLite ficam no volume Docker `api_data` (`DATABASE_URL=file:/data/dev.sqlite`).
 
-## Desenvolvimento local (sem contentores da app)
+## Desenvolvimento local (sem contêineres da app)
 
 1. `pnpm install` na raiz.
 
@@ -52,11 +52,11 @@ Na primeira execução, o contentor da API executa **migrations** Drizzle antes 
    pnpm dev
    ```
 
-   Isto corre os scripts `dev` de todos os pacotes do workspace (API e cliente em paralelo).
+   Isso executa os scripts `dev` de todos os pacotes do workspace (API e cliente em paralelo).
 
-### Examplos: falhas simuladas na geração de tarefas
+### Exemplos: falhas simuladas na geração de tarefas
 
-Para testar os fluxos de erro (geração **síncrona** e **assíncrona** via worker), pode definir no ambiente da API (por exemplo em `apps/api/.env` ou na raiz):
+Para testar os fluxos de erro (geração **síncrona** e **assíncrona** via worker), é possível definir no ambiente da API (por exemplo em `apps/api/.env` ou na raiz):
 
 | Variável | Efeito |
 |----------|--------|
@@ -71,7 +71,7 @@ Estas variáveis **são ignoradas quando `NODE_ENV=production`**. Com *always*, 
 
 - **CRUD de tarefas** e domínio associado (comentários, tags, atividade) via módulos Nest (controllers, services, providers).
 - **SQLite** com Drizzle ORM e LibSQL; modelo de tarefa inclui `id`, `title`, `isCompleted`, `createdAt` e origem da geração (`generationSource`: manual vs. IA) — ver [apps/api/src/database/schema.ts](apps/api/src/database/schema.ts).
-- **IA**: endpoints para objetivos em texto; integração com fornecedores via SDKs configuráveis; respostas estruturadas e persistência das tarefas geradas. **Chaves de API de fornecedores** são guardadas de forma cifrada (nunca em código); a chave mestra é `LLM_ENCRYPTION_KEY` no ambiente.
+- **IA**: endpoints para objetivos em texto; integração com fornecedores via SDKs configuráveis; respostas estruturadas e persistência das tarefas geradas. **Chaves de API de fornecedores** são guardadas de forma criptografada (nunca em código); a chave mestra é `LLM_ENCRYPTION_KEY` no ambiente.
 - **Resiliência**: tratamento de erros em fluxos de geração (timeouts, payloads inválidos, falhas de rede) na camada de serviço/fila.
 - **Timeout explícito de LLM**: `LLM_REQUEST_TIMEOUT_MS` (default `20000`) limita chamadas ao provedor e retorna erro claro quando o tempo expira.
 - **Documentação HTTP**: **Swagger** em `/api/docs` (configuração em [apps/api/src/main.ts](apps/api/src/main.ts)).
@@ -85,13 +85,13 @@ Estas variáveis **são ignoradas quando `NODE_ENV=production`**. Com *always*, 
 
 ### Engenharia
 
-- **Docker Compose** na raiz: um único comando sobe **frontend + backend + Redis** (ver secção acima).
+- **Docker Compose** na raiz: um único comando sobe **frontend + backend + Redis** (ver seção acima).
 
 ## Arquitetura e trade-offs
 
 - **Monorepo**: um repositório com `apps/api` e `apps/client` simplifica tipos partilhados, scripts únicos (`pnpm dev` / `pnpm build`) e revisão do desafio; o custo é coordenar versões de Node/pnpm e pipelines.
 - **SQLite em ficheiro**: máxima portabilidade e zero dependência de servidor SQL dedicado para a demo; não é ideal para muitas réplicas a escrever em simultâneo — aceitável para o âmbito do desafio e para desenvolvimento.
-- **Redis + BullMQ**: geração assíncrona e trabalho em fila desacoplam pedidos HTTP longos do utilizador; exige o serviço Redis em todos os ambientes onde a fila é usada.
+- **Redis + BullMQ**: geração assíncrona e trabalho em fila desacoplam pedidos HTTP longos do usuário; exige o serviço Redis em todos os ambientes onde a fila é usada.
 - **Better Auth + cookies**: sessões orientadas ao browser e mesma origem lógica com a API; `BETTER_AUTH_URL` aponta para o URL público da API (em Docker local, `http://localhost:4000`).
 - **Não-determinismo dos LLMs**: validação e normalização da resposta, mensagens de erro claras na API e na UI; jobs em fila podem falhar de forma persistente e aparecem no fluxo de atividade.
 
