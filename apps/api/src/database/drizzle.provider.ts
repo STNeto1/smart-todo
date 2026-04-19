@@ -14,7 +14,7 @@ export const drizzleProvider = [
       const databaseUrl = configService.get<string>("DATABASE_URL") || "./dev.sqlite";
       const url = databaseUrl.startsWith("file:") ? databaseUrl : `file:${databaseUrl}`;
       const client = createClient({ url });
-      return drizzle(client, { schema }) as LibSQLDatabase<typeof schema>;
+      return drizzle(client, { schema, logger: true }) as LibSQLDatabase<typeof schema>;
     },
   },
 ];

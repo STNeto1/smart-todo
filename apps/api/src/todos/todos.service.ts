@@ -1,8 +1,8 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, Output } from "ai";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { generateText, Output, stepCountIs, tool } from "ai";
+import { and, asc, desc, eq, inArray, like } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { z } from "zod";
 import { DrizzleAsyncProvider } from "../database/drizzle.provider";
@@ -40,6 +40,16 @@ const generatedTodosSchema = z.object({
 
 type GeneratedTodoPayload = z.infer<typeof generatedTodoSchema>;
 type GeneratedTodosPayload = z.infer<typeof generatedTodosSchema>;
+
+const TODO_GENERATION_AGENT_MAX_STEPS = 12;
+const TODO_GENERATION_TAG_LIST_DEFAULT = 150;
+const TODO_GENERATION_TAG_LIST_MAX = 200;
+const TODO_GENERATION_TODO_SEARCH_DEFAULT = 20;
+const TODO_GENERATION_TODO_SEARCH_MAX = 25;
+const TODO_GENERATION_COMMENT_SEARCH_DEFAULT = 25;
+const TODO_GENERATION_COMMENT_SEARCH_MAX = 30;
+const TODO_GENERATION_QUERY_MAX_LEN = 80;
+const TODO_GENERATION_COMMENT_SNIPPET_MAX = 400;
 
 @Injectable()
 export class TodosService {
@@ -310,18 +320,203 @@ export class TodosService {
     return JSON.parse(candidate.slice(start, end + 1)) as unknown;
   }
 
+  private sanitizeGenerationSearchQuery(raw: string | undefined): string | undefined {
+    if (raw === undefined) {
+      return undefined;
+    }
+    const trimmed = raw.trim().slice(0, TODO_GENERATION_QUERY_MAX_LEN);
+    const stripped = trimmed.replace(/[%_\\]/g, "");
+    return stripped.length > 0 ? stripped : undefined;
+  }
+
+  private clampGenerationLimit(requested: number | undefined, fallback: number, max: number): number {
+    if (requested === undefined || !Number.isFinite(requested)) {
+      return Math.min(fallback, max);
+    }
+    const n = Math.floor(requested);
+    if (n < 1) {
+      return Math.min(fallback, max);
+    }
+    return Math.min(n, max);
+  }
+
+  private async listTagsForGeneration(
+    userId: string,
+    limit: number,
+  ): Promise<{ tags: string[] }> {
+    const rows = await this.db
+      .select({ name: tag.name })
+      .from(tag)
+      .where(eq(tag.userId, userId))
+      .orderBy(asc(tag.name))
+      .limit(limit);
+
+    return { tags: rows.map((row) => row.name) };
+  }
+
+  private async searchTodosForGeneration(
+    userId: string,
+    query: string | undefined,
+    limit: number,
+  ): Promise<
+    Array<{
+      title: string;
+      tagNames: string[];
+      isCompleted: boolean;
+      createdAt: string | null;
+    }>
+  > {
+    const q = this.sanitizeGenerationSearchQuery(query);
+    const conditions = [eq(todo.userId, userId)];
+    if (q !== undefined) {
+      conditions.push(like(todo.title, `%${q}%`));
+    }
+
+    const rows = await this.db
+      .select({
+        id: todo.id,
+        title: todo.title,
+        isCompleted: todo.isCompleted,
+        createdAt: todo.createdAt,
+      })
+      .from(todo)
+      .where(and(...conditions))
+      .orderBy(desc(todo.createdAt))
+      .limit(limit);
+
+    const tagsByTodo = await this.getTagsForTodoIds(rows.map((row) => row.id));
+
+    return rows.map((row) => ({
+      title: row.title,
+      tagNames: (tagsByTodo.get(row.id) ?? []).map((t) => t.name),
+      isCompleted: row.isCompleted,
+      createdAt: row.createdAt ? row.createdAt.toISOString() : null,
+    }));
+  }
+
+  private async searchCommentsForGeneration(
+    userId: string,
+    query: string | undefined,
+    limit: number,
+  ): Promise<Array<{ content: string; todoTitle: string }>> {
+    const q = this.sanitizeGenerationSearchQuery(query);
+    const conditions = [eq(todo.userId, userId)];
+    if (q !== undefined) {
+      conditions.push(like(todoComment.content, `%${q}%`));
+    }
+
+    const rows = await this.db
+      .select({
+        content: todoComment.content,
+        todoTitle: todo.title,
+      })
+      .from(todoComment)
+      .innerJoin(todo, eq(todoComment.todoId, todo.id))
+      .where(and(...conditions))
+      .orderBy(desc(todoComment.createdAt))
+      .limit(limit);
+
+    return rows.map((row) => {
+      const content =
+        row.content.length > TODO_GENERATION_COMMENT_SNIPPET_MAX
+          ? `${row.content.slice(0, TODO_GENERATION_COMMENT_SNIPPET_MAX)}…`
+          : row.content;
+      return { content, todoTitle: row.todoTitle };
+    });
+  }
+
+  private buildTodoGenerationTools(userId: string) {
+    return {
+      listUserTags: tool({
+        description:
+          "List tag names this user already uses. Prefer reusing these names in generated todos when they fit the request.",
+        inputSchema: z.object({
+          limit: z
+            .number()
+            .int()
+            .optional()
+            .describe("Maximum number of tag names to return (server-capped)."),
+        }),
+        execute: async ({ limit }) => {
+          const cap = this.clampGenerationLimit(
+            limit,
+            TODO_GENERATION_TAG_LIST_DEFAULT,
+            TODO_GENERATION_TAG_LIST_MAX,
+          );
+          return this.listTagsForGeneration(userId, cap);
+        },
+      }),
+      searchUserTodos: tool({
+        description:
+          "Search this user's existing todos by optional title substring, or list their most recent todos when query is omitted. Use for title wording and tagging patterns.",
+        inputSchema: z.object({
+          query: z
+            .string()
+            .max(TODO_GENERATION_QUERY_MAX_LEN)
+            .optional()
+            .describe("Substring to match against todo titles (optional)."),
+          limit: z
+            .number()
+            .int()
+            .optional()
+            .describe("Maximum rows to return (server-capped)."),
+        }),
+        execute: async ({ query, limit }) => {
+          const cap = this.clampGenerationLimit(
+            limit,
+            TODO_GENERATION_TODO_SEARCH_DEFAULT,
+            TODO_GENERATION_TODO_SEARCH_MAX,
+          );
+          return this.searchTodosForGeneration(userId, query, cap);
+        },
+      }),
+      searchUserComments: tool({
+        description:
+          "Search this user's existing todo comments by optional text substring, or list recent comments when query is omitted. Use for comment tone and length.",
+        inputSchema: z.object({
+          query: z
+            .string()
+            .max(TODO_GENERATION_QUERY_MAX_LEN)
+            .optional()
+            .describe("Substring to match against comment text (optional)."),
+          limit: z
+            .number()
+            .int()
+            .optional()
+            .describe("Maximum rows to return (server-capped)."),
+        }),
+        execute: async ({ query, limit }) => {
+          const cap = this.clampGenerationLimit(
+            limit,
+            TODO_GENERATION_COMMENT_SEARCH_DEFAULT,
+            TODO_GENERATION_COMMENT_SEARCH_MAX,
+          );
+          return this.searchCommentsForGeneration(userId, query, cap);
+        },
+      }),
+    };
+  }
+
   private async generateStructuredTodosPayload(
     languageModel: Parameters<typeof generateText>[0]["model"],
     systemPrompt: string,
     prompt: string,
+    userId: string,
   ): Promise<GeneratedTodosPayload> {
+    const tools = this.buildTodoGenerationTools(userId);
+    const shared = {
+      model: languageModel,
+      system: systemPrompt,
+      tools,
+      stopWhen: stepCountIs(TODO_GENERATION_AGENT_MAX_STEPS),
+    } as const;
+
     try {
       const { output } = await generateText({
-        model: languageModel,
+        ...shared,
         output: Output.object({
           schema: generatedTodosSchema,
         }),
-        system: systemPrompt,
         prompt,
       });
       return output;
@@ -332,8 +527,7 @@ export class TodosService {
 
       const jsonPrompt = `${prompt}\n\nRespond with ONLY one JSON object (no markdown, no prose) with this exact shape: {"tags": string[], "todos": [{"title": string, "tagNames": string[], "comments": string[]}]}.`;
       const { text } = await generateText({
-        model: languageModel,
-        system: systemPrompt,
+        ...shared,
         prompt: jsonPrompt,
       });
 
@@ -618,6 +812,8 @@ export class TodosService {
     const provider = connection.provider as LLMProvider;
     const systemPrompt = [
       "You generate structured todo plans.",
+      "Before finalizing, you may call tools to read this user's existing tags, past todos, and past comments.",
+      "Prefer reusing their existing tag names when they fit the request; align title wording and comment tone with examples when helpful.",
       `Return exactly ${count} todos.`,
       `Return exactly ${count} unique tags in the top-level tags array.`,
       "Todos can mix and match any of those tags.",
@@ -645,6 +841,7 @@ export class TodosService {
         languageModel,
         systemPrompt,
         prompt,
+        userId,
       );
     } catch (error) {
       if (error instanceof BadRequestException) {
