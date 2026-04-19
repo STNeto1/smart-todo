@@ -182,7 +182,6 @@ export function TodoManager() {
     commentId: string;
   } | null>(null);
   const [editingCommentContent, setEditingCommentContent] = useState("");
-  const [editingCommentSource, setEditingCommentSource] = useState<GenerationSource>("manual");
   const [manualErrorMessage, setManualErrorMessage] = useState<string | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiConnectionId, setAiConnectionId] = useState("");
@@ -387,13 +386,11 @@ export function TodoManager() {
   const startEditingComment = (todoId: string, comment: TodoResponseDto["comments"][number]) => {
     setEditingComment({ todoId, commentId: comment.id });
     setEditingCommentContent(comment.content);
-    setEditingCommentSource(comment.generationSource);
   };
 
   const cancelEditingComment = () => {
     setEditingComment(null);
     setEditingCommentContent("");
-    setEditingCommentSource("manual");
   };
 
   const handleUpdateComment = async (todo: TodoResponseDto) => {
@@ -403,7 +400,6 @@ export function TodoManager() {
 
     const parsed = zUpdateTodoCommentDto.safeParse({
       content: editingCommentContent.trim(),
-      generationSource: editingCommentSource,
     });
 
     if (!parsed.success) {
@@ -1105,45 +1101,24 @@ export function TodoManager() {
                                                     maxLength={MAX_TODO_COMMENT_LENGTH}
                                                     disabled={isMutating}
                                                   />
-                                                  <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:items-center sm:justify-between">
-                                                    <Select
-                                                      value={editingCommentSource}
-                                                      onValueChange={(value) =>
-                                                        setEditingCommentSource(
-                                                          value as GenerationSource,
-                                                        )
-                                                      }
+                                                  <div className="flex flex-wrap justify-end gap-2 pt-0.5">
+                                                    <Button
+                                                      size="sm"
+                                                      onClick={() => handleUpdateComment(todo)}
+                                                      disabled={!canSaveEditedComment}
+                                                    >
+                                                      {updateCommentMutation.isPending
+                                                        ? "Saving..."
+                                                        : "Save"}
+                                                    </Button>
+                                                    <Button
+                                                      size="sm"
+                                                      variant="outline"
+                                                      onClick={cancelEditingComment}
                                                       disabled={isMutating}
                                                     >
-                                                      <SelectTrigger className="w-full sm:w-36">
-                                                        <SelectValue />
-                                                      </SelectTrigger>
-                                                      <SelectContent>
-                                                        <SelectItem value="manual">
-                                                          Manual
-                                                        </SelectItem>
-                                                        <SelectItem value="ai">AI</SelectItem>
-                                                      </SelectContent>
-                                                    </Select>
-                                                    <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
-                                                      <Button
-                                                        size="sm"
-                                                        onClick={() => handleUpdateComment(todo)}
-                                                        disabled={!canSaveEditedComment}
-                                                      >
-                                                        {updateCommentMutation.isPending
-                                                          ? "Saving..."
-                                                          : "Save"}
-                                                      </Button>
-                                                      <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        onClick={cancelEditingComment}
-                                                        disabled={isMutating}
-                                                      >
-                                                        Cancel
-                                                      </Button>
-                                                    </div>
+                                                      Cancel
+                                                    </Button>
                                                   </div>
                                                 </>
                                               ) : (
