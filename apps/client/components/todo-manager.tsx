@@ -62,7 +62,6 @@ const MAX_TODO_TITLE_LENGTH = 200;
 const MAX_TODO_COMMENT_LENGTH = 1000;
 
 type GenerationSource = TodoResponseDto["generationSource"];
-type GenerationMode = "async" | "sync";
 
 type ActiveModelsItem = {
   connectionId: string;
@@ -102,6 +101,29 @@ function sourceLabel(source: GenerationSource): string {
 
 function toggleTagSelection(current: string[], tagId: string): string[] {
   return current.includes(tagId) ? current.filter((id) => id !== tagId) : [...current, tagId];
+}
+
+function formatModelName(modelName: string): string {
+  // Clean up common model name patterns
+  if (modelName.includes("gpt-4")) {
+    if (modelName.includes("turbo")) return "GPT-4 Turbo";
+    if (modelName.includes("o")) return "GPT-4o";
+    return "GPT-4";
+  }
+  if (modelName.includes("gpt-3.5-turbo")) return "GPT-3.5 Turbo";
+  if (modelName.includes("claude-3-5-sonnet")) return "Claude 3.5 Sonnet";
+  if (modelName.includes("claude-3-opus")) return "Claude 3 Opus";
+  if (modelName.includes("claude-3-sonnet")) return "Claude 3 Sonnet";
+  if (modelName.includes("claude-3-haiku")) return "Claude 3 Haiku";
+
+  // Return original if no pattern matches
+  return modelName;
+}
+
+function isRecommendedModel(modelName: string): boolean {
+  // Mark certain models as recommended
+  const recommended = ["gpt-4", "claude-3-5-sonnet", "gpt-4-turbo", "gpt-4o"];
+  return recommended.some((r) => modelName.includes(r));
 }
 
 export function TodoManager() {
@@ -169,7 +191,6 @@ export function TodoManager() {
   const [editingCommentSource, setEditingCommentSource] = useState<GenerationSource>("manual");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [manualErrorMessage, setManualErrorMessage] = useState<string | null>(null);
-  const [generationMode, setGenerationMode] = useState<GenerationMode>("async");
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiConnectionId, setAiConnectionId] = useState("");
   const [aiModel, setAiModel] = useState("");
@@ -490,15 +511,6 @@ export function TodoManager() {
     }
   };
 
-  const handleGenerate = async () => {
-    if (generationMode === "async") {
-      await handleGenerateAsync();
-      return;
-    }
-
-    await handleGenerateSync();
-  };
-
   if (isLoadingActivity || isLoadingTags || isLoadingLlmConfigs || isLoadingActiveModels) {
     return (
       <Card>
@@ -694,7 +706,7 @@ export function TodoManager() {
               </div>
             </div>
 
-            <div className="relative p-6 space-y-5">
+            <div className="relative p-6 space-y-6">
               {activeModelsError && (
                 <Alert variant="destructive">
                   <XCircleIcon className="size-4" />
@@ -702,7 +714,7 @@ export function TodoManager() {
                 </Alert>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <label htmlFor="ai-prompt" className="text-sm font-medium text-foreground block">
                   Describe Your Work
                 </label>
@@ -718,134 +730,135 @@ export function TodoManager() {
                 <p className="text-xs text-muted-foreground">{aiPrompt.length}/2000 characters</p>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground block">AI Connection</label>
-                  <Select
-                    value={aiConnectionId}
-                    onValueChange={handleConnectionChange}
-                    disabled={isGenerating || enabledConnections.length === 0}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select connection">
-                        {selectedConnection?.description}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {enabledConnections.map((connection: LlmConfigResponseDto) => (
-                        <SelectItem key={connection.id} value={connection.id}>
-                          {connection.description}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {enabledConnections.length === 0 && (
-                    <p className="text-destructive text-xs">
-                      No AI connections configured. Add one in Settings.
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground block">Model</label>
-                  <Select
-                    value={aiModel}
-                    onValueChange={(value) => setAiModel(value ?? "")}
-                    disabled={
-                      isGenerating ||
-                      !aiConnectionId ||
-                      selectedConnectionStatus?.ok !== true ||
-                      selectedConnectionModels.length === 0
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select model" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {selectedConnectionModels.map((modelName) => (
-                        <SelectItem key={modelName} value={modelName}>
-                          {modelName}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {aiConnectionId && selectedConnectionStatus?.ok === false && (
-                    <p className="text-destructive text-xs">
-                      {selectedConnectionStatus.error ?? "Unable to list models"}
-                    </p>
-                  )}
-                </div>
+              <div className="space-y-3">
+                <label className="text-sm font-medium text-foreground block">AI Connection</label>
+                <Select
+                  value={aiConnectionId}
+                  onValueChange={handleConnectionChange}
+                  disabled={isGenerating || enabledConnections.length === 0}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select connection">
+                      {`${selectedConnection?.description ?? "Select connection"} - ${selectedConnection?.provider === "openai" ? "OpenAI" : "Anthropic"}`}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {enabledConnections.map((connection: LlmConfigResponseDto) => (
+                      <SelectItem key={connection.id} value={connection.id}>
+                        {connection.description} -{" "}
+                        {connection.provider === "openai" ? "OpenAI" : "Anthropic"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {enabledConnections.length === 0 && (
+                  <p className="text-destructive text-xs">
+                    No AI connections configured. Add one in Settings.
+                  </p>
+                )}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground block">
-                    Generation Mode
-                  </label>
-                  <Select
-                    value={generationMode}
-                    onValueChange={(value) =>
-                      setGenerationMode((value ?? "async") as GenerationMode)
-                    }
-                    disabled={isGenerating}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="async">
-                        <div className="flex flex-col items-start">
-                          <span>Async (Recommended)</span>
-                        </div>
+              <div className="space-y-3">
+                <label className="text-sm font-medium text-foreground block">Model</label>
+                <Select
+                  value={aiModel}
+                  onValueChange={(value) => setAiModel(value ?? "")}
+                  disabled={
+                    isGenerating ||
+                    !aiConnectionId ||
+                    selectedConnectionStatus?.ok !== true ||
+                    selectedConnectionModels.length === 0
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select model">
+                      {aiModel && (
+                        <span className="flex items-center gap-2">
+                          {formatModelName(aiModel)}
+                          {isRecommendedModel(aiModel) && (
+                            <Badge variant="secondary" className="text-xs px-1.5 py-0">
+                              ⭐
+                            </Badge>
+                          )}
+                        </span>
+                      )}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectedConnectionModels.map((modelName) => (
+                      <SelectItem key={modelName} value={modelName}>
+                        <span className="flex items-center gap-2">
+                          {formatModelName(modelName)}
+                          {isRecommendedModel(modelName) && (
+                            <span className="text-xs opacity-70">⭐</span>
+                          )}
+                        </span>
                       </SelectItem>
-                      <SelectItem value="sync">
-                        <div className="flex flex-col items-start">
-                          <span>Sync</span>
-                        </div>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-foreground block">
-                    Number of Tasks
-                  </label>
-                  <Select
-                    value={aiCount}
-                    onValueChange={(value) => setAiCount(value ?? "3")}
-                    disabled={isGenerating}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                        <SelectItem key={num} value={String(num)}>
-                          {num} {num === 1 ? "task" : "tasks"}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {aiConnectionId && selectedConnectionStatus?.ok === false && (
+                  <p className="text-destructive text-xs">
+                    {selectedConnectionStatus.error ?? "Unable to list models"}
+                  </p>
+                )}
               </div>
 
-              <div className="flex gap-3 pt-2">
+              <div className="space-y-3">
+                <label className="text-sm font-medium text-foreground block">Number of Tasks</label>
+                <Select
+                  value={aiCount}
+                  onValueChange={(value) => setAiCount(value ?? "3")}
+                  disabled={isGenerating}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                      <SelectItem key={num} value={String(num)}>
+                        {num} {num === 1 ? "task" : "tasks"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex gap-3 pt-4">
                 <Button
-                  onClick={handleGenerate}
+                  onClick={handleGenerateAsync}
                   disabled={!canGenerateSync}
                   size="lg"
-                  className="flex-1 gap-2"
+                  className="flex-3 gap-2 h-14"
                 >
-                  {isGenerating ? (
+                  {generateAsyncMutation.isPending ? (
                     <>
                       <Spinner className="size-4" />
-                      {generationMode === "async" ? "Queueing..." : "Generating..."}
+                      Queueing...
                     </>
                   ) : (
                     <>
                       <SparklesIcon className="size-4" />
                       Generate {aiCount} {Number(aiCount) === 1 ? "Task" : "Tasks"}
+                    </>
+                  )}
+                </Button>
+                <Button
+                  onClick={handleGenerateSync}
+                  disabled={!canGenerateSync}
+                  variant="outline"
+                  size="lg"
+                  className="flex-2 gap-2 h-14"
+                >
+                  {generateSyncMutation.isPending ? (
+                    <>
+                      <Spinner className="size-4" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <SparklesIcon className="size-4" />
+                      I'm Feeling Lucky
                     </>
                   )}
                 </Button>
