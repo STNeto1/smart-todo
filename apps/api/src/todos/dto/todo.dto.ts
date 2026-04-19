@@ -21,6 +21,13 @@ export enum TodoGenerationSource {
   AI = "ai",
 }
 
+export enum TodoGenerationJobStatus {
+  QUEUED = "queued",
+  RUNNING = "running",
+  COMPLETED = "completed",
+  FAILED = "failed",
+}
+
 export class CreateTodoDto {
   @ApiProperty({
     description: "Todo title",
@@ -235,6 +242,8 @@ export class GenerateTodosSyncRequestDto {
   count?: number;
 }
 
+export class GenerateTodosAsyncRequestDto extends GenerateTodosSyncRequestDto {}
+
 export class GenerateTodosSyncResponseDto {
   @ApiProperty({
     description: "Indicates whether the response came from a stubbed generator",
@@ -255,4 +264,75 @@ export class GenerateTodosSyncResponseDto {
 
   @ApiProperty({ type: [TodoResponseDto] })
   todos: TodoResponseDto[];
+}
+
+export class GenerateTodosAsyncResponseDto {
+  @ApiProperty({
+    description: "Queued generation job ID",
+    example: "21",
+  })
+  jobId: string;
+
+  @ApiProperty({ enum: TodoGenerationJobStatus })
+  status: TodoGenerationJobStatus;
+}
+
+export class TodoGenerationJobStatusResponseDto {
+  @ApiProperty({
+    description: "Generation job ID",
+    example: "21",
+  })
+  jobId: string;
+
+  @ApiProperty({ enum: TodoGenerationJobStatus })
+  status: TodoGenerationJobStatus;
+
+  @ApiPropertyOptional({
+    description: "Generation result when job is completed",
+    type: GenerateTodosSyncResponseDto,
+  })
+  result?: GenerateTodosSyncResponseDto;
+
+  @ApiPropertyOptional({
+    description: "Failure reason when job fails",
+    example: "Failed to generate todos: OpenAI API returned 429",
+  })
+  error?: string;
+}
+
+export class TodoGenerationJobActivityDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ enum: TodoGenerationJobStatus })
+  status: TodoGenerationJobStatus;
+
+  @ApiPropertyOptional()
+  error?: string;
+
+  @ApiProperty()
+  prompt: string;
+
+  @ApiProperty()
+  connectionId: string;
+
+  @ApiProperty()
+  model: string;
+
+  @ApiProperty()
+  count: number;
+}
+
+export class TodoActivityItemDto {
+  @ApiProperty({ enum: ["todo", "generation_job"] })
+  kind: "todo" | "generation_job";
+
+  @ApiProperty()
+  createdAt: Date;
+
+  @ApiPropertyOptional({ type: TodoResponseDto })
+  todo?: TodoResponseDto;
+
+  @ApiPropertyOptional({ type: TodoGenerationJobActivityDto })
+  generationJob?: TodoGenerationJobActivityDto;
 }

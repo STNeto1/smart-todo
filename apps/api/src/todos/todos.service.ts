@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateObject } from "ai";
+import { generateText, Output } from "ai";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { z } from "zod";
@@ -15,6 +15,9 @@ import {
   CreateTodoDto,
   GenerateTodosSyncRequestDto,
   GenerateTodosSyncResponseDto,
+  TodoActivityItemDto,
+  TodoGenerationJobActivityDto,
+  TodoGenerationJobStatus,
   TodoGenerationSource,
   TodoCommentResponseDto,
   TodoResponseDto,
@@ -22,6 +25,7 @@ import {
   UpdateTodoCommentDto,
   UpdateTodoDto,
 } from "./dto/todo.dto";
+import { TodoGenerationJobService } from "./todo-generation.job.service";
 
 const generatedTodoSchema = z.object({
   title: z.string().min(1).max(200),
@@ -42,6 +46,7 @@ export class TodosService {
   constructor(
     @Inject(DrizzleAsyncProvider) private db: LibSQLDatabase<typeof schema>,
     private readonly llmConfigService: LLMConfigService,
+    private readonly todoGenerationJobService: TodoGenerationJobService,
   ) {}
 
   private normalizeTitle(title: string): string {
@@ -283,6 +288,75 @@ export class TodosService {
     return normalizedTodos;
   }
 
+  private isStructuredJsonSchemaUnsupportedError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error);
+    return (
+      message.includes("json_schema") ||
+      message.includes("text.format") ||
+      message.includes("response_format") ||
+      (message.includes("not supported") && message.includes("model"))
+    );
+  }
+
+  private extractJsonObjectFromModelText(text: string): unknown {
+    const trimmed = text.trim();
+    const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
+    const candidate = fenceMatch ? fenceMatch[1]!.trim() : trimmed;
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start === -1 || end === -1 || end <= start) {
+      throw new Error("No JSON object found in model response");
+    }
+    return JSON.parse(candidate.slice(start, end + 1)) as unknown;
+  }
+
+  private async generateStructuredTodosPayload(
+    languageModel: Parameters<typeof generateText>[0]["model"],
+    systemPrompt: string,
+    prompt: string,
+  ): Promise<GeneratedTodosPayload> {
+    try {
+      const { output } = await generateText({
+        model: languageModel,
+        output: Output.object({
+          schema: generatedTodosSchema,
+        }),
+        system: systemPrompt,
+        prompt,
+      });
+      return output;
+    } catch (error) {
+      if (!this.isStructuredJsonSchemaUnsupportedError(error)) {
+        throw error;
+      }
+
+      const jsonPrompt = `${prompt}\n\nRespond with ONLY one JSON object (no markdown, no prose) with this exact shape: {"tags": string[], "todos": [{"title": string, "tagNames": string[], "comments": string[]}]}.`;
+      const { text } = await generateText({
+        model: languageModel,
+        system: systemPrompt,
+        prompt: jsonPrompt,
+      });
+
+      let parsed: unknown;
+      try {
+        parsed = this.extractJsonObjectFromModelText(text);
+      } catch (parseError) {
+        throw new BadRequestException(
+          `Failed to generate todos: could not parse JSON from model: ${parseError instanceof Error ? parseError.message : "Unknown parse error"}`,
+        );
+      }
+
+      const result = generatedTodosSchema.safeParse(parsed);
+      if (!result.success) {
+        throw new BadRequestException(
+          `Failed to generate todos: model returned invalid JSON structure — ${result.error.message}`,
+        );
+      }
+
+      return result.data;
+    }
+  }
+
   private async validateAndResolveTags(
     userId: string,
     tagIds: string[],
@@ -409,6 +483,46 @@ export class TodosService {
     );
   }
 
+  async findActivityFeed(userId: string): Promise<TodoActivityItemDto[]> {
+    const [todos, jobRows] = await Promise.all([
+      this.findAll(userId),
+      this.todoGenerationJobService.listIncompleteJobsForUser(userId),
+    ]);
+
+    const items: TodoActivityItemDto[] = [
+      ...todos.map((todoItem) => ({
+        kind: "todo" as const,
+        createdAt: todoItem.createdAt,
+        todo: todoItem,
+      })),
+      ...jobRows.map((row) => {
+        const req = JSON.parse(row.requestJson) as {
+          prompt: string;
+          connectionId: string;
+          model: string;
+          count: number;
+        };
+        const generationJob: TodoGenerationJobActivityDto = {
+          id: row.id,
+          status: row.status as TodoGenerationJobStatus,
+          error: row.error ?? undefined,
+          prompt: req.prompt,
+          connectionId: req.connectionId,
+          model: req.model,
+          count: req.count,
+        };
+        return {
+          kind: "generation_job" as const,
+          createdAt: row.createdAt,
+          generationJob,
+        };
+      }),
+    ];
+
+    items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return items;
+  }
+
   async findOne(userId: string, id: string): Promise<TodoResponseDto> {
     const result = await this.db
       .select()
@@ -472,6 +586,13 @@ export class TodosService {
     userId: string,
     dto: GenerateTodosSyncRequestDto,
   ): Promise<GenerateTodosSyncResponseDto> {
+    return this.generateAndPersistTodos(userId, dto);
+  }
+
+  async generateAndPersistTodos(
+    userId: string,
+    dto: GenerateTodosSyncRequestDto,
+  ): Promise<GenerateTodosSyncResponseDto> {
     const prompt = this.normalizePrompt(dto.prompt);
     const model = this.normalizeModel(dto.model);
     const count = dto.count ?? 3;
@@ -504,29 +625,31 @@ export class TodosService {
       "Do not use markdown.",
     ].join(" ");
 
+    const modelProvider =
+      provider === LLMProvider.OPENAI
+        ? createOpenAI({ apiKey })
+        : provider === LLMProvider.ANTHROPIC
+          ? createAnthropic({ apiKey })
+          : null;
+
+    if (!modelProvider) {
+      throw new BadRequestException("Unsupported LLM provider");
+    }
+
+    const languageModel = modelProvider(model);
+
     let generatedPayload: GeneratedTodosPayload;
 
     try {
-      const modelProvider =
-        provider === LLMProvider.OPENAI
-          ? createOpenAI({ apiKey })
-          : provider === LLMProvider.ANTHROPIC
-            ? createAnthropic({ apiKey })
-            : null;
-
-      if (!modelProvider) {
-        throw new BadRequestException("Unsupported LLM provider");
-      }
-
-      const { object } = await generateObject({
-        model: modelProvider(model),
-        schema: generatedTodosSchema,
-        system: systemPrompt,
+      generatedPayload = await this.generateStructuredTodosPayload(
+        languageModel,
+        systemPrompt,
         prompt,
-      });
-
-      generatedPayload = object;
+      );
     } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
       throw new BadRequestException(
         `Failed to generate todos: ${error instanceof Error ? error.message : "Unknown error"}`,
       );

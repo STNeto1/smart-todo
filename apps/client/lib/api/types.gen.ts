@@ -13,6 +13,26 @@ export type LlmConfigResponseDto = {
   updatedAt: string;
 };
 
+export type LlmActiveModelsItemDto = {
+  /**
+   * LLM configuration ID
+   */
+  connectionId: string;
+  provider: "openai" | "anthropic";
+  /**
+   * Whether models were fetched successfully
+   */
+  ok: boolean;
+  /**
+   * Available model identifiers
+   */
+  models: Array<string>;
+  /**
+   * Error message when model fetch failed
+   */
+  error?: string;
+};
+
 export type CreateLlmConfigDto = {
   /**
    * LLM provider
@@ -88,6 +108,53 @@ export type TodoResponseDto = {
   updatedAt: string;
 };
 
+export type TodoGenerationJobActivityDto = {
+  id: string;
+  status: "queued" | "running" | "completed" | "failed";
+  error?: string;
+  prompt: string;
+  connectionId: string;
+  model: string;
+  count: number;
+};
+
+export type TodoActivityItemDto = {
+  kind: "todo" | "generation_job";
+  createdAt: string;
+  todo?: TodoResponseDto;
+  generationJob?: TodoGenerationJobActivityDto;
+};
+
+export type GenerateTodosSyncResponseDto = {
+  /**
+   * Indicates whether the response came from a stubbed generator
+   */
+  mocked: boolean;
+  /**
+   * Selected LLM connection ID
+   */
+  connectionId: string;
+  provider: "openai" | "anthropic";
+  model: string;
+  todos: Array<TodoResponseDto>;
+};
+
+export type TodoGenerationJobStatusResponseDto = {
+  /**
+   * Generation job ID
+   */
+  jobId: string;
+  status: "queued" | "running" | "completed" | "failed";
+  /**
+   * Generation result when job is completed
+   */
+  result?: GenerateTodosSyncResponseDto;
+  /**
+   * Failure reason when job fails
+   */
+  error?: string;
+};
+
 export type CreateTodoDto = {
   /**
    * Todo title
@@ -101,6 +168,52 @@ export type CreateTodoDto = {
    * Tag IDs to associate with this todo
    */
   tagIds?: Array<string>;
+};
+
+export type GenerateTodosSyncRequestDto = {
+  /**
+   * Prompt used to generate todos
+   */
+  prompt: string;
+  /**
+   * Selected LLM connection ID
+   */
+  connectionId: string;
+  /**
+   * Model name selected from the connection's available models
+   */
+  model: string;
+  /**
+   * Number of todos to generate
+   */
+  count?: number;
+};
+
+export type GenerateTodosAsyncRequestDto = {
+  /**
+   * Prompt used to generate todos
+   */
+  prompt: string;
+  /**
+   * Selected LLM connection ID
+   */
+  connectionId: string;
+  /**
+   * Model name selected from the connection's available models
+   */
+  model: string;
+  /**
+   * Number of todos to generate
+   */
+  count?: number;
+};
+
+export type GenerateTodosAsyncResponseDto = {
+  /**
+   * Queued generation job ID
+   */
+  jobId: string;
+  status: "queued" | "running" | "completed" | "failed";
 };
 
 export type UpdateTodoDto = {
@@ -276,6 +389,56 @@ export type LlmConfigControllerGetAvailableModelsV1Responses = {
    */
   200: unknown;
 };
+
+export type LlmConfigControllerListActiveModelsV1Data = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/llm/configs/active-models";
+};
+
+export type LlmConfigControllerListActiveModelsV1Responses = {
+  /**
+   * Returns model availability for each enabled connection
+   */
+  200: Array<LlmActiveModelsItemDto>;
+};
+
+export type LlmConfigControllerListActiveModelsV1Response =
+  LlmConfigControllerListActiveModelsV1Responses[keyof LlmConfigControllerListActiveModelsV1Responses];
+
+export type LlmConfigControllerGetConnectionModelsV1Data = {
+  body?: never;
+  path: {
+    /**
+     * LLM configuration ID
+     */
+    id: string;
+  };
+  query?: never;
+  url: "/api/v1/llm/configs/{id}/models";
+};
+
+export type LlmConfigControllerGetConnectionModelsV1Errors = {
+  /**
+   * Connection is disabled or no models are available
+   */
+  400: unknown;
+  /**
+   * LLM configuration not found
+   */
+  404: unknown;
+};
+
+export type LlmConfigControllerGetConnectionModelsV1Responses = {
+  /**
+   * Returns available models for the selected connection
+   */
+  200: Array<string>;
+};
+
+export type LlmConfigControllerGetConnectionModelsV1Response =
+  LlmConfigControllerGetConnectionModelsV1Responses[keyof LlmConfigControllerGetConnectionModelsV1Responses];
 
 export type LlmConfigControllerDeleteConfigV1Data = {
   body?: never;
@@ -532,6 +695,49 @@ export type TodosControllerCreateV1Responses = {
 export type TodosControllerCreateV1Response =
   TodosControllerCreateV1Responses[keyof TodosControllerCreateV1Responses];
 
+export type TodosControllerFindActivityV1Data = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v1/todos/activity";
+};
+
+export type TodosControllerFindActivityV1Responses = {
+  /**
+   * Merged activity feed
+   */
+  200: Array<TodoActivityItemDto>;
+};
+
+export type TodosControllerFindActivityV1Response =
+  TodosControllerFindActivityV1Responses[keyof TodosControllerFindActivityV1Responses];
+
+export type TodosControllerGetGenerationJobStatusV1Data = {
+  body?: never;
+  path: {
+    jobId: string;
+  };
+  query?: never;
+  url: "/api/v1/todos/generation-jobs/{jobId}";
+};
+
+export type TodosControllerGetGenerationJobStatusV1Errors = {
+  /**
+   * Generation job not found
+   */
+  404: unknown;
+};
+
+export type TodosControllerGetGenerationJobStatusV1Responses = {
+  /**
+   * Returns status of a queued generation job
+   */
+  200: TodoGenerationJobStatusResponseDto;
+};
+
+export type TodosControllerGetGenerationJobStatusV1Response =
+  TodosControllerGetGenerationJobStatusV1Responses[keyof TodosControllerGetGenerationJobStatusV1Responses];
+
 export type TodosControllerRemoveV1Data = {
   body?: never;
   path: {
@@ -613,6 +819,54 @@ export type TodosControllerUpdateV1Responses = {
 
 export type TodosControllerUpdateV1Response =
   TodosControllerUpdateV1Responses[keyof TodosControllerUpdateV1Responses];
+
+export type TodosControllerGenerateSyncV1Data = {
+  body: GenerateTodosSyncRequestDto;
+  path?: never;
+  query?: never;
+  url: "/api/v1/todos/generate-sync";
+};
+
+export type TodosControllerGenerateSyncV1Errors = {
+  /**
+   * Invalid payload or unavailable models for selected connection
+   */
+  400: unknown;
+};
+
+export type TodosControllerGenerateSyncV1Responses = {
+  /**
+   * Todos generated and saved successfully
+   */
+  201: GenerateTodosSyncResponseDto;
+};
+
+export type TodosControllerGenerateSyncV1Response =
+  TodosControllerGenerateSyncV1Responses[keyof TodosControllerGenerateSyncV1Responses];
+
+export type TodosControllerGenerateAsyncV1Data = {
+  body: GenerateTodosAsyncRequestDto;
+  path?: never;
+  query?: never;
+  url: "/api/v1/todos/generate";
+};
+
+export type TodosControllerGenerateAsyncV1Errors = {
+  /**
+   * Invalid payload or unavailable models for selected connection
+   */
+  400: unknown;
+};
+
+export type TodosControllerGenerateAsyncV1Responses = {
+  /**
+   * Todo generation job accepted
+   */
+  202: GenerateTodosAsyncResponseDto;
+};
+
+export type TodosControllerGenerateAsyncV1Response =
+  TodosControllerGenerateAsyncV1Responses[keyof TodosControllerGenerateAsyncV1Responses];
 
 export type TodosControllerCreateCommentV1Data = {
   body: CreateTodoCommentDto;

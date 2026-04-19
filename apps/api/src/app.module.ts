@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
-import { ConfigModule } from "@nestjs/config";
+import { BullModule } from "@nestjs/bullmq";
+import { ConfigModule, ConfigService } from "@nestjs/config";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { AuthModule } from "@thallesp/nestjs-better-auth";
 import { LoggerModule } from "nestjs-pino";
@@ -33,6 +34,25 @@ import { TodosModule } from "./todos/todos.module";
           limit: parseInt(process.env.RATE_LIMIT_MAX || "100", 10),
         },
       ],
+    }),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => {
+        const redisUrl = new URL(
+          configService.get<string>("REDIS_URL") || "redis://localhost:6379",
+        );
+        const redisDb = redisUrl.pathname.slice(1);
+
+        return {
+          connection: {
+            host: redisUrl.hostname,
+            port: Number.parseInt(redisUrl.port, 10) || 6379,
+            username: redisUrl.username || undefined,
+            password: redisUrl.password || undefined,
+            db: Number.parseInt(redisDb, 10) || 0,
+          },
+        };
+      },
     }),
     DrizzleModule,
     CommonModule,

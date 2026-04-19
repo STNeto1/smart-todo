@@ -9,8 +9,10 @@ import {
   tagsControllerFindAllV1Options,
   tagsControllerFindAllV1QueryKey,
   todosControllerCreateV1Mutation,
-  todosControllerFindAllV1Options,
-  todosControllerFindAllV1QueryKey,
+  todosControllerFindActivityV1Options,
+  todosControllerFindActivityV1QueryKey,
+  todosControllerGenerateAsyncV1Mutation,
+  todosControllerGenerateSyncV1Mutation,
   todosControllerRemoveCommentV1Mutation,
   todosControllerRemoveV1Mutation,
   todosControllerUpdateCommentV1Mutation,
@@ -23,7 +25,12 @@ import {
   zUpdateTodoCommentDto,
   zUpdateTodoDto,
 } from "@/api/zod.gen";
-import type { LlmConfigResponseDto, TodoResponseDto } from "@/api/types.gen";
+import type {
+  GenerateTodosSyncResponseDto,
+  LlmConfigResponseDto,
+  TodoActivityItemDto,
+  TodoResponseDto,
+} from "@/api/types.gen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +53,7 @@ const MAX_TODO_TITLE_LENGTH = 200;
 const MAX_TODO_COMMENT_LENGTH = 1000;
 
 type GenerationSource = TodoResponseDto["generationSource"];
+type GenerationMode = "async" | "sync";
 
 type ActiveModelsItem = {
   connectionId: string;
@@ -53,14 +61,6 @@ type ActiveModelsItem = {
   ok: boolean;
   models: string[];
   error?: string;
-};
-
-type GenerateSyncResponse = {
-  mocked: boolean;
-  connectionId: string;
-  provider: "openai" | "anthropic";
-  model: string;
-  todos: TodoResponseDto[];
 };
 
 function getErrorMessage(error: unknown): string {
@@ -116,16 +116,28 @@ export function TodoManager() {
       return (response.data as ActiveModelsItem[]) ?? [];
     },
   });
-  const { data: todos, isLoading: isLoadingTodos } = useQuery({
-    ...todosControllerFindAllV1Options(),
-    // initialData: [],
+  const { data: activityFeed, isLoading: isLoadingActivity } = useQuery({
+    ...todosControllerFindActivityV1Options(),
+    refetchInterval: (query) => {
+      const rows = query.state.data as TodoActivityItemDto[] | undefined;
+      if (!rows?.length) {
+        return false;
+      }
+      const hasPending = rows.some(
+        (row) =>
+          row.kind === "generation_job" &&
+          row.generationJob &&
+          (row.generationJob.status === "queued" || row.generationJob.status === "running"),
+      );
+      return hasPending ? 3000 : false;
+    },
   });
   const { data: tags, isLoading: isLoadingTags } = useQuery({
     ...tagsControllerFindAllV1Options(),
     // initialData: [],
   });
 
-  const _todos = todos ?? [];
+  const _activity = activityFeed ?? [];
   const _tags = tags ?? [];
 
   const createMutation = useMutation(todosControllerCreateV1Mutation());
@@ -134,25 +146,8 @@ export function TodoManager() {
   const createCommentMutation = useMutation(todosControllerCreateCommentV1Mutation());
   const updateCommentMutation = useMutation(todosControllerUpdateCommentV1Mutation());
   const removeCommentMutation = useMutation(todosControllerRemoveCommentV1Mutation());
-  const generateSyncMutation = useMutation({
-    mutationFn: async (payload: {
-      prompt: string;
-      connectionId: string;
-      model: string;
-      count: number;
-    }) => {
-      const response = await client.post({
-        url: "/api/v1/todos/generate-sync",
-        body: payload,
-      });
-
-      if (response.error) {
-        throw response.error;
-      }
-
-      return response.data as GenerateSyncResponse;
-    },
-  });
+  const generateAsyncMutation = useMutation(todosControllerGenerateAsyncV1Mutation());
+  const generateSyncMutation = useMutation(todosControllerGenerateSyncV1Mutation());
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
@@ -164,6 +159,8 @@ export function TodoManager() {
   const [editingCommentContent, setEditingCommentContent] = useState("");
   const [editingCommentSource, setEditingCommentSource] = useState<GenerationSource>("manual");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [manualErrorMessage, setManualErrorMessage] = useState<string | null>(null);
+  const [generationMode, setGenerationMode] = useState<GenerationMode>("async");
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiConnectionId, setAiConnectionId] = useState("");
   const [aiModel, setAiModel] = useState("");
@@ -176,14 +173,17 @@ export function TodoManager() {
     createCommentMutation.error ??
     updateCommentMutation.error ??
     removeCommentMutation.error ??
+    generateAsyncMutation.error ??
     generateSyncMutation.error ??
     null;
 
   const activeModelsError = activeModelsQueryError ? getErrorMessage(activeModelsQueryError) : null;
+  const activeErrorMessage =
+    manualErrorMessage ?? (activeError ? getErrorMessage(activeError) : null);
 
-  const invalidateTodos = async () => {
+  const invalidateActivity = async () => {
     await queryClient.invalidateQueries({
-      queryKey: todosControllerFindAllV1QueryKey(),
+      queryKey: todosControllerFindActivityV1QueryKey(),
     });
   };
 
@@ -213,7 +213,7 @@ export function TodoManager() {
 
       setSuccessMessage(`Created todo \"${value.title}\"`);
       createForm.reset();
-      await invalidateTodos();
+      await invalidateActivity();
     },
   });
 
@@ -244,18 +244,23 @@ export function TodoManager() {
       setSuccessMessage(`Updated todo \"${value.title}\"`);
       setEditingId(null);
       editForm.reset();
-      await invalidateTodos();
+      await invalidateActivity();
     },
   });
 
   const stats = useMemo(() => {
-    const completed = _todos.filter((item) => item.isCompleted).length;
+    const todoRows = _activity
+      .filter((item): item is TodoActivityItemDto & { kind: "todo"; todo: TodoResponseDto } => {
+        return item.kind === "todo" && Boolean(item.todo);
+      })
+      .map((item) => item.todo);
+    const completed = todoRows.filter((item) => item.isCompleted).length;
     return {
-      total: _todos.length,
+      total: todoRows.length,
       completed,
-      inProgress: _todos.length - completed,
+      inProgress: todoRows.length - completed,
     };
-  }, [todos]);
+  }, [_activity]);
 
   const enabledConnections = useMemo(
     () => (llmConfigs ?? []).filter((config) => config.isEnabled),
@@ -276,13 +281,15 @@ export function TodoManager() {
     ? (activeModelsByConnection.get(aiConnectionId) ?? null)
     : null;
 
+  const isGenerating = generateSyncMutation.isPending || generateAsyncMutation.isPending;
+
   const canGenerateSync =
     aiPrompt.trim().length > 0 &&
     aiConnectionId.length > 0 &&
     aiModel.length > 0 &&
     selectedConnectionStatus?.ok === true &&
     selectedConnectionModels.includes(aiModel) &&
-    !generateSyncMutation.isPending;
+    !isGenerating;
 
   const startEditing = (todo: TodoResponseDto) => {
     setEditingId(todo.id);
@@ -293,6 +300,7 @@ export function TodoManager() {
       todo.tags.map((item) => item.id),
     );
     setSuccessMessage(null);
+    setManualErrorMessage(null);
   };
 
   const cancelEditing = () => {
@@ -302,6 +310,7 @@ export function TodoManager() {
 
   const handleToggleCompleted = async (todo: TodoResponseDto, checked: boolean) => {
     setSuccessMessage(null);
+    setManualErrorMessage(null);
     await updateMutation.mutateAsync({
       path: { id: todo.id },
       body: {
@@ -310,7 +319,7 @@ export function TodoManager() {
     });
 
     setSuccessMessage(`Marked \"${todo.title}\" as ${checked ? "completed" : "in progress"}`);
-    await invalidateTodos();
+    await invalidateActivity();
   };
 
   const handleDelete = async (todo: TodoResponseDto) => {
@@ -327,7 +336,7 @@ export function TodoManager() {
     if (editingId === todo.id) {
       cancelEditing();
     }
-    await invalidateTodos();
+    await invalidateActivity();
   };
 
   const handleCreateComment = async (todo: TodoResponseDto) => {
@@ -354,7 +363,7 @@ export function TodoManager() {
       [todo.id]: "manual",
     }));
     setSuccessMessage(`Added comment to "${todo.title}"`);
-    await invalidateTodos();
+    await invalidateActivity();
   };
 
   const startEditingComment = (todoId: string, comment: TodoResponseDto["comments"][number]) => {
@@ -392,7 +401,7 @@ export function TodoManager() {
 
     setSuccessMessage(`Updated comment on "${todo.title}"`);
     cancelEditingComment();
-    await invalidateTodos();
+    await invalidateActivity();
   };
 
   const handleDeleteComment = async (
@@ -412,11 +421,11 @@ export function TodoManager() {
       cancelEditingComment();
     }
     setSuccessMessage(`Deleted comment from "${todo.title}"`);
-    await invalidateTodos();
+    await invalidateActivity();
   };
 
-  const handleConnectionChange = (connectionId: string) => {
-    setAiConnectionId(connectionId);
+  const handleConnectionChange = (connectionId: string | null) => {
+    setAiConnectionId(connectionId ?? "");
     setAiModel("");
   };
 
@@ -429,19 +438,59 @@ export function TodoManager() {
     }
 
     setSuccessMessage(null);
-    const response = await generateSyncMutation.mutateAsync({
-      prompt: normalizedPrompt,
-      connectionId: aiConnectionId,
-      model: aiModel,
-      count: selectedCount,
-    });
+    const response = (await generateSyncMutation.mutateAsync({
+      body: {
+        prompt: normalizedPrompt,
+        connectionId: aiConnectionId,
+        model: aiModel,
+        count: selectedCount,
+      },
+    })) as GenerateTodosSyncResponseDto;
 
     setSuccessMessage(`Generated ${response.todos.length} todo(s) with ${response.model}`);
     setAiPrompt("");
-    await Promise.all([invalidateTodos(), invalidateTags()]);
+    await Promise.all([invalidateActivity(), invalidateTags()]);
   };
 
-  if (isLoadingTodos || isLoadingTags || isLoadingLlmConfigs || isLoadingActiveModels) {
+  const handleGenerateAsync = async () => {
+    const normalizedPrompt = aiPrompt.trim();
+    const selectedCount = Number.parseInt(aiCount, 10);
+
+    if (!canGenerateSync || Number.isNaN(selectedCount)) {
+      return;
+    }
+
+    setSuccessMessage(null);
+    setManualErrorMessage(null);
+
+    try {
+      const queuedJob = await generateAsyncMutation.mutateAsync({
+        body: {
+          prompt: normalizedPrompt,
+          connectionId: aiConnectionId,
+          model: aiModel,
+          count: selectedCount,
+        },
+      });
+
+      setSuccessMessage(`Queued generation job #${queuedJob.jobId}`);
+      setAiPrompt("");
+      await invalidateActivity();
+    } catch (error) {
+      setManualErrorMessage(getErrorMessage(error));
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (generationMode === "async") {
+      await handleGenerateAsync();
+      return;
+    }
+
+    await handleGenerateSync();
+  };
+
+  if (isLoadingActivity || isLoadingTags || isLoadingLlmConfigs || isLoadingActiveModels) {
     return (
       <Card>
         <CardContent className="p-6">
@@ -490,10 +539,10 @@ export function TodoManager() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          {activeError && (
+          {activeErrorMessage && (
             <Alert variant="destructive">
               <XCircleIcon className="size-4" />
-              <AlertDescription>{getErrorMessage(activeError)}</AlertDescription>
+              <AlertDescription>{activeErrorMessage}</AlertDescription>
             </Alert>
           )}
 
@@ -600,8 +649,25 @@ export function TodoManager() {
               onChange={(event) => setAiPrompt(event.target.value)}
               placeholder="Describe what you need to get done"
               maxLength={2000}
-              disabled={generateSyncMutation.isPending}
+              disabled={isGenerating}
             />
+
+            <div className="space-y-1.5">
+              <p className="text-muted-foreground text-xs">Generation Mode</p>
+              <Select
+                value={generationMode}
+                onValueChange={(value) => setGenerationMode((value ?? "async") as GenerationMode)}
+                disabled={isGenerating}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="async">Async (Recommended)</SelectItem>
+                  <SelectItem value="sync">Sync</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
             <div className="grid gap-3 md:grid-cols-3">
               <div className="space-y-1.5">
@@ -609,7 +675,7 @@ export function TodoManager() {
                 <Select
                   value={aiConnectionId}
                   onValueChange={handleConnectionChange}
-                  disabled={generateSyncMutation.isPending || enabledConnections.length === 0}
+                  disabled={isGenerating || enabledConnections.length === 0}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Select connection">
@@ -630,9 +696,9 @@ export function TodoManager() {
                 <p className="text-muted-foreground text-xs">Model</p>
                 <Select
                   value={aiModel}
-                  onValueChange={setAiModel}
+                  onValueChange={(value) => setAiModel(value ?? "")}
                   disabled={
-                    generateSyncMutation.isPending ||
+                    isGenerating ||
                     !aiConnectionId ||
                     selectedConnectionStatus?.ok !== true ||
                     selectedConnectionModels.length === 0
@@ -655,8 +721,8 @@ export function TodoManager() {
                 <p className="text-muted-foreground text-xs">Count</p>
                 <Select
                   value={aiCount}
-                  onValueChange={setAiCount}
-                  disabled={generateSyncMutation.isPending}
+                  onValueChange={(value) => setAiCount(value ?? "3")}
+                  disabled={isGenerating}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -691,26 +757,65 @@ export function TodoManager() {
             )}
 
             <div className="flex justify-end">
-              <Button onClick={handleGenerateSync} disabled={!canGenerateSync}>
-                {generateSyncMutation.isPending ? (
+              <Button onClick={handleGenerate} disabled={!canGenerateSync}>
+                {isGenerating ? (
                   <>
                     <Spinner className="mr-2 size-4" />
-                    Generating...
+                    {generationMode === "async" ? "Queueing..." : "Generating..."}
                   </>
+                ) : generationMode === "async" ? (
+                  "Generate (Async)"
                 ) : (
-                  "Generate Todos"
+                  "Generate (Sync)"
                 )}
               </Button>
             </div>
           </div>
 
           <div className="space-y-3">
-            {_todos.length === 0 ? (
+            {_activity.length === 0 ? (
               <div className="text-muted-foreground rounded-md border border-dashed p-4 text-sm">
-                No todos yet. Create your first todo above.
+                No todos or generation jobs yet. Create a todo or generate with AI above.
               </div>
             ) : (
-              _todos.map((todo) => {
+              _activity.map((item) => {
+                if (item.kind === "generation_job" && item.generationJob) {
+                  const job = item.generationJob;
+                  return (
+                    <div
+                      key={`job-${job.id}`}
+                      className="rounded-md border border-dashed bg-muted/30 p-4 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <SparklesIcon className="size-4" />
+                        <span className="text-sm font-medium">AI generation</span>
+                        <Badge variant={job.status === "failed" ? "destructive" : "secondary"}>
+                          {job.status}
+                        </Badge>
+                        {(job.status === "queued" || job.status === "running") && (
+                          <Spinner className="size-4" />
+                        )}
+                      </div>
+                      <p className="text-muted-foreground text-xs line-clamp-3">{job.prompt}</p>
+                      <p className="text-muted-foreground text-xs">
+                        {job.model} · {job.count} todo(s) ·{" "}
+                        {new Date(item.createdAt).toLocaleString()}
+                      </p>
+                      {job.error ? (
+                        <Alert variant="destructive">
+                          <XCircleIcon className="size-4" />
+                          <AlertDescription>{job.error}</AlertDescription>
+                        </Alert>
+                      ) : null}
+                    </div>
+                  );
+                }
+
+                if (item.kind !== "todo" || !item.todo) {
+                  return null;
+                }
+
+                const todo = item.todo;
                 const isEditing = editingId === todo.id;
                 const isMutating =
                   updateMutation.isPending ||

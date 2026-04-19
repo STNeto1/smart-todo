@@ -271,3 +271,38 @@ export const llmConfigRelations = relations(llmConfig, ({ one }) => ({
     references: [user.id],
   }),
 }));
+
+export const todoGenerationJobStatusValues = ["queued", "running", "completed", "failed"] as const;
+
+export const todoGenerationJob = sqliteTable(
+  "todo_generation_job",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status", { enum: todoGenerationJobStatusValues }).notNull(),
+    error: text("error"),
+    requestJson: text("request_json").notNull(),
+    bullJobId: text("bull_job_id"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("todo_generation_job_userId_idx").on(table.userId),
+    index("todo_generation_job_createdAt_idx").on(table.createdAt),
+    index("todo_generation_job_status_idx").on(table.status),
+  ],
+);
+
+export const todoGenerationJobRelations = relations(todoGenerationJob, ({ one }) => ({
+  user: one(user, {
+    fields: [todoGenerationJob.userId],
+    references: [user.id],
+  }),
+}));

@@ -11,6 +11,14 @@ export const zLlmConfigResponseDto = z.object({
   updatedAt: z.iso.datetime(),
 });
 
+export const zLlmActiveModelsItemDto = z.object({
+  connectionId: z.string(),
+  provider: z.enum(["openai", "anthropic"]),
+  ok: z.boolean(),
+  models: z.array(z.string()),
+  error: z.string().optional(),
+});
+
 export const zCreateLlmConfigDto = z.object({
   provider: z.enum(["openai", "anthropic"]),
   apiKey: z.string(),
@@ -62,10 +70,61 @@ export const zTodoResponseDto = z.object({
   updatedAt: z.iso.datetime(),
 });
 
+export const zTodoGenerationJobActivityDto = z.object({
+  id: z.string(),
+  status: z.enum(["queued", "running", "completed", "failed"]),
+  error: z.string().optional(),
+  prompt: z.string(),
+  connectionId: z.string(),
+  model: z.string(),
+  count: z.number(),
+});
+
+export const zTodoActivityItemDto = z.object({
+  kind: z.enum(["todo", "generation_job"]),
+  createdAt: z.iso.datetime(),
+  todo: zTodoResponseDto.optional(),
+  generationJob: zTodoGenerationJobActivityDto.optional(),
+});
+
+export const zGenerateTodosSyncResponseDto = z.object({
+  mocked: z.boolean(),
+  connectionId: z.string(),
+  provider: z.enum(["openai", "anthropic"]),
+  model: z.string(),
+  todos: z.array(zTodoResponseDto),
+});
+
+export const zTodoGenerationJobStatusResponseDto = z.object({
+  jobId: z.string(),
+  status: z.enum(["queued", "running", "completed", "failed"]),
+  result: zGenerateTodosSyncResponseDto.optional(),
+  error: z.string().optional(),
+});
+
 export const zCreateTodoDto = z.object({
   title: z.string().max(200),
   generationSource: z.enum(["manual", "ai"]).optional(),
   tagIds: z.array(z.string()).optional(),
+});
+
+export const zGenerateTodosSyncRequestDto = z.object({
+  prompt: z.string().max(2000),
+  connectionId: z.string(),
+  model: z.string(),
+  count: z.number().gte(1).lte(10).optional(),
+});
+
+export const zGenerateTodosAsyncRequestDto = z.object({
+  prompt: z.string().max(2000),
+  connectionId: z.string(),
+  model: z.string(),
+  count: z.number().gte(1).lte(10).optional(),
+});
+
+export const zGenerateTodosAsyncResponseDto = z.object({
+  jobId: z.string(),
+  status: z.enum(["queued", "running", "completed", "failed"]),
 });
 
 export const zUpdateTodoDto = z.object({
@@ -127,6 +186,20 @@ export const zLlmConfigControllerCreateConfigV1Body = zCreateLlmConfigDto;
  * LLM configuration created successfully
  */
 export const zLlmConfigControllerCreateConfigV1Response = zLlmConfigResponseDto;
+
+/**
+ * Returns model availability for each enabled connection
+ */
+export const zLlmConfigControllerListActiveModelsV1Response = z.array(zLlmActiveModelsItemDto);
+
+export const zLlmConfigControllerGetConnectionModelsV1Path = z.object({
+  id: z.string(),
+});
+
+/**
+ * Returns available models for the selected connection
+ */
+export const zLlmConfigControllerGetConnectionModelsV1Response = z.array(z.string());
 
 export const zLlmConfigControllerDeleteConfigV1Path = z.object({
   id: z.string(),
@@ -210,6 +283,20 @@ export const zTodosControllerCreateV1Body = zCreateTodoDto;
  */
 export const zTodosControllerCreateV1Response = zTodoResponseDto;
 
+/**
+ * Merged activity feed
+ */
+export const zTodosControllerFindActivityV1Response = z.array(zTodoActivityItemDto);
+
+export const zTodosControllerGetGenerationJobStatusV1Path = z.object({
+  jobId: z.string(),
+});
+
+/**
+ * Returns status of a queued generation job
+ */
+export const zTodosControllerGetGenerationJobStatusV1Response = zTodoGenerationJobStatusResponseDto;
+
 export const zTodosControllerRemoveV1Path = z.object({
   id: z.string(),
 });
@@ -238,6 +325,20 @@ export const zTodosControllerUpdateV1Path = z.object({
  * Todo updated successfully
  */
 export const zTodosControllerUpdateV1Response = zTodoResponseDto;
+
+export const zTodosControllerGenerateSyncV1Body = zGenerateTodosSyncRequestDto;
+
+/**
+ * Todos generated and saved successfully
+ */
+export const zTodosControllerGenerateSyncV1Response = zGenerateTodosSyncResponseDto;
+
+export const zTodosControllerGenerateAsyncV1Body = zGenerateTodosAsyncRequestDto;
+
+/**
+ * Todo generation job accepted
+ */
+export const zTodosControllerGenerateAsyncV1Response = zGenerateTodosAsyncResponseDto;
 
 export const zTodosControllerCreateCommentV1Body = zCreateTodoCommentDto;
 

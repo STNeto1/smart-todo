@@ -14,20 +14,28 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth";
 import {
   CreateTodoCommentDto,
   CreateTodoDto,
+  GenerateTodosAsyncRequestDto,
+  GenerateTodosAsyncResponseDto,
   GenerateTodosSyncRequestDto,
   GenerateTodosSyncResponseDto,
+  TodoActivityItemDto,
+  TodoGenerationJobStatusResponseDto,
   TodoCommentResponseDto,
   TodoResponseDto,
   UpdateTodoCommentDto,
   UpdateTodoDto,
 } from "./dto/todo.dto";
+import { TodoGenerationQueueService } from "./todo-generation.queue.service";
 import { TodosService } from "./todos.service";
 
 @ApiTags("Todos")
 @ApiBearerAuth()
 @Controller({ path: "todos", version: "1" })
 export class TodosController {
-  constructor(private readonly todosService: TodosService) {}
+  constructor(
+    private readonly todosService: TodosService,
+    private readonly todoGenerationQueueService: TodoGenerationQueueService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: "List user todos" })
@@ -39,6 +47,40 @@ export class TodosController {
   })
   async findAll(@Session() session: UserSession): Promise<TodoResponseDto[]> {
     return this.todosService.findAll(session.user.id);
+  }
+
+  @Get("activity")
+  @ApiOperation({
+    summary: "List todos and in-flight generation jobs (newest first)",
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: "Merged activity feed",
+    type: TodoActivityItemDto,
+    isArray: true,
+  })
+  async findActivity(@Session() session: UserSession): Promise<TodoActivityItemDto[]> {
+    return this.todosService.findActivityFeed(session.user.id);
+  }
+
+  @Get("generation-jobs/:jobId")
+  @ApiOperation({
+    summary: "Get todo generation job status",
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: "Returns status of a queued generation job",
+    type: TodoGenerationJobStatusResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: "Generation job not found",
+  })
+  async getGenerationJobStatus(
+    @Session() session: UserSession,
+    @Param("jobId") jobId: string,
+  ): Promise<TodoGenerationJobStatusResponseDto> {
+    return this.todoGenerationQueueService.getStatusForUser(session.user.id, jobId);
   }
 
   @Get(":id")
@@ -95,6 +137,27 @@ export class TodosController {
     @Body() dto: GenerateTodosSyncRequestDto,
   ): Promise<GenerateTodosSyncResponseDto> {
     return this.todosService.generateSync(session.user.id, dto);
+  }
+
+  @Post("generate")
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: "Queue todo generation",
+  })
+  @ApiResponse({
+    status: HttpStatus.ACCEPTED,
+    description: "Todo generation job accepted",
+    type: GenerateTodosAsyncResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: "Invalid payload or unavailable models for selected connection",
+  })
+  async generateAsync(
+    @Session() session: UserSession,
+    @Body() dto: GenerateTodosAsyncRequestDto,
+  ): Promise<GenerateTodosAsyncResponseDto> {
+    return this.todoGenerationQueueService.enqueue(session.user.id, dto);
   }
 
   @Patch(":id")

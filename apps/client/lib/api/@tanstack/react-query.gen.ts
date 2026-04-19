@@ -10,6 +10,8 @@ import {
   llmConfigControllerDeleteConfigV1,
   llmConfigControllerGetAvailableModelsV1,
   llmConfigControllerGetConfigV1,
+  llmConfigControllerGetConnectionModelsV1,
+  llmConfigControllerListActiveModelsV1,
   llmConfigControllerListConfigsV1,
   llmConfigControllerUpdateConfigV1,
   type Options,
@@ -20,8 +22,12 @@ import {
   tagsControllerUpdateV1,
   todosControllerCreateCommentV1,
   todosControllerCreateV1,
+  todosControllerFindActivityV1,
   todosControllerFindAllV1,
   todosControllerFindOneV1,
+  todosControllerGenerateAsyncV1,
+  todosControllerGenerateSyncV1,
+  todosControllerGetGenerationJobStatusV1,
   todosControllerRemoveCommentV1,
   todosControllerRemoveV1,
   todosControllerUpdateCommentV1,
@@ -39,6 +45,10 @@ import type {
   LlmConfigControllerGetAvailableModelsV1Data,
   LlmConfigControllerGetConfigV1Data,
   LlmConfigControllerGetConfigV1Response,
+  LlmConfigControllerGetConnectionModelsV1Data,
+  LlmConfigControllerGetConnectionModelsV1Response,
+  LlmConfigControllerListActiveModelsV1Data,
+  LlmConfigControllerListActiveModelsV1Response,
   LlmConfigControllerListConfigsV1Data,
   LlmConfigControllerListConfigsV1Response,
   LlmConfigControllerUpdateConfigV1Data,
@@ -57,10 +67,18 @@ import type {
   TodosControllerCreateCommentV1Response,
   TodosControllerCreateV1Data,
   TodosControllerCreateV1Response,
+  TodosControllerFindActivityV1Data,
+  TodosControllerFindActivityV1Response,
   TodosControllerFindAllV1Data,
   TodosControllerFindAllV1Response,
   TodosControllerFindOneV1Data,
   TodosControllerFindOneV1Response,
+  TodosControllerGenerateAsyncV1Data,
+  TodosControllerGenerateAsyncV1Response,
+  TodosControllerGenerateSyncV1Data,
+  TodosControllerGenerateSyncV1Response,
+  TodosControllerGetGenerationJobStatusV1Data,
+  TodosControllerGetGenerationJobStatusV1Response,
   TodosControllerRemoveCommentV1Data,
   TodosControllerRemoveCommentV1Response,
   TodosControllerRemoveV1Data,
@@ -230,6 +248,62 @@ export const llmConfigControllerGetAvailableModelsV1Options = (
       return data;
     },
     queryKey: llmConfigControllerGetAvailableModelsV1QueryKey(options),
+  });
+
+export const llmConfigControllerListActiveModelsV1QueryKey = (
+  options?: Options<LlmConfigControllerListActiveModelsV1Data>,
+) => createQueryKey("llmConfigControllerListActiveModelsV1", options);
+
+/**
+ * Get available models for all enabled connections
+ */
+export const llmConfigControllerListActiveModelsV1Options = (
+  options?: Options<LlmConfigControllerListActiveModelsV1Data>,
+) =>
+  queryOptions<
+    LlmConfigControllerListActiveModelsV1Response,
+    DefaultError,
+    LlmConfigControllerListActiveModelsV1Response,
+    ReturnType<typeof llmConfigControllerListActiveModelsV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await llmConfigControllerListActiveModelsV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: llmConfigControllerListActiveModelsV1QueryKey(options),
+  });
+
+export const llmConfigControllerGetConnectionModelsV1QueryKey = (
+  options: Options<LlmConfigControllerGetConnectionModelsV1Data>,
+) => createQueryKey("llmConfigControllerGetConnectionModelsV1", options);
+
+/**
+ * Get available models for one connection
+ */
+export const llmConfigControllerGetConnectionModelsV1Options = (
+  options: Options<LlmConfigControllerGetConnectionModelsV1Data>,
+) =>
+  queryOptions<
+    LlmConfigControllerGetConnectionModelsV1Response,
+    DefaultError,
+    LlmConfigControllerGetConnectionModelsV1Response,
+    ReturnType<typeof llmConfigControllerGetConnectionModelsV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await llmConfigControllerGetConnectionModelsV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: llmConfigControllerGetConnectionModelsV1QueryKey(options),
   });
 
 /**
@@ -497,6 +571,62 @@ export const todosControllerCreateV1Mutation = (
   return mutationOptions;
 };
 
+export const todosControllerFindActivityV1QueryKey = (
+  options?: Options<TodosControllerFindActivityV1Data>,
+) => createQueryKey("todosControllerFindActivityV1", options);
+
+/**
+ * List todos and in-flight generation jobs (newest first)
+ */
+export const todosControllerFindActivityV1Options = (
+  options?: Options<TodosControllerFindActivityV1Data>,
+) =>
+  queryOptions<
+    TodosControllerFindActivityV1Response,
+    DefaultError,
+    TodosControllerFindActivityV1Response,
+    ReturnType<typeof todosControllerFindActivityV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await todosControllerFindActivityV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: todosControllerFindActivityV1QueryKey(options),
+  });
+
+export const todosControllerGetGenerationJobStatusV1QueryKey = (
+  options: Options<TodosControllerGetGenerationJobStatusV1Data>,
+) => createQueryKey("todosControllerGetGenerationJobStatusV1", options);
+
+/**
+ * Get todo generation job status
+ */
+export const todosControllerGetGenerationJobStatusV1Options = (
+  options: Options<TodosControllerGetGenerationJobStatusV1Data>,
+) =>
+  queryOptions<
+    TodosControllerGetGenerationJobStatusV1Response,
+    DefaultError,
+    TodosControllerGetGenerationJobStatusV1Response,
+    ReturnType<typeof todosControllerGetGenerationJobStatusV1QueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await todosControllerGetGenerationJobStatusV1({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: todosControllerGetGenerationJobStatusV1QueryKey(options),
+  });
+
 /**
  * Delete a todo
  */
@@ -566,6 +696,60 @@ export const todosControllerUpdateV1Mutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await todosControllerUpdateV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Generate and persist todos synchronously
+ */
+export const todosControllerGenerateSyncV1Mutation = (
+  options?: Partial<Options<TodosControllerGenerateSyncV1Data>>,
+): UseMutationOptions<
+  TodosControllerGenerateSyncV1Response,
+  DefaultError,
+  Options<TodosControllerGenerateSyncV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerGenerateSyncV1Response,
+    DefaultError,
+    Options<TodosControllerGenerateSyncV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerGenerateSyncV1({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Queue todo generation
+ */
+export const todosControllerGenerateAsyncV1Mutation = (
+  options?: Partial<Options<TodosControllerGenerateAsyncV1Data>>,
+): UseMutationOptions<
+  TodosControllerGenerateAsyncV1Response,
+  DefaultError,
+  Options<TodosControllerGenerateAsyncV1Data>
+> => {
+  const mutationOptions: UseMutationOptions<
+    TodosControllerGenerateAsyncV1Response,
+    DefaultError,
+    Options<TodosControllerGenerateAsyncV1Data>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await todosControllerGenerateAsyncV1({
         ...options,
         ...fnOptions,
         throwOnError: true,

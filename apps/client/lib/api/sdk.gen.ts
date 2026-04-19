@@ -19,6 +19,11 @@ import type {
   LlmConfigControllerGetConfigV1Data,
   LlmConfigControllerGetConfigV1Errors,
   LlmConfigControllerGetConfigV1Responses,
+  LlmConfigControllerGetConnectionModelsV1Data,
+  LlmConfigControllerGetConnectionModelsV1Errors,
+  LlmConfigControllerGetConnectionModelsV1Responses,
+  LlmConfigControllerListActiveModelsV1Data,
+  LlmConfigControllerListActiveModelsV1Responses,
   LlmConfigControllerListConfigsV1Data,
   LlmConfigControllerListConfigsV1Responses,
   LlmConfigControllerUpdateConfigV1Data,
@@ -44,11 +49,22 @@ import type {
   TodosControllerCreateV1Data,
   TodosControllerCreateV1Errors,
   TodosControllerCreateV1Responses,
+  TodosControllerFindActivityV1Data,
+  TodosControllerFindActivityV1Responses,
   TodosControllerFindAllV1Data,
   TodosControllerFindAllV1Responses,
   TodosControllerFindOneV1Data,
   TodosControllerFindOneV1Errors,
   TodosControllerFindOneV1Responses,
+  TodosControllerGenerateAsyncV1Data,
+  TodosControllerGenerateAsyncV1Errors,
+  TodosControllerGenerateAsyncV1Responses,
+  TodosControllerGenerateSyncV1Data,
+  TodosControllerGenerateSyncV1Errors,
+  TodosControllerGenerateSyncV1Responses,
+  TodosControllerGetGenerationJobStatusV1Data,
+  TodosControllerGetGenerationJobStatusV1Errors,
+  TodosControllerGetGenerationJobStatusV1Responses,
   TodosControllerRemoveCommentV1Data,
   TodosControllerRemoveCommentV1Errors,
   TodosControllerRemoveCommentV1Responses,
@@ -145,6 +161,38 @@ export const llmConfigControllerGetAvailableModelsV1 = <ThrowOnError extends boo
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/llm/configs/models",
+    ...options,
+  });
+
+/**
+ * Get available models for all enabled connections
+ */
+export const llmConfigControllerListActiveModelsV1 = <ThrowOnError extends boolean = false>(
+  options?: Options<LlmConfigControllerListActiveModelsV1Data, ThrowOnError>,
+) =>
+  (options?.client ?? client).get<
+    LlmConfigControllerListActiveModelsV1Responses,
+    unknown,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/llm/configs/active-models",
+    ...options,
+  });
+
+/**
+ * Get available models for one connection
+ */
+export const llmConfigControllerGetConnectionModelsV1 = <ThrowOnError extends boolean = false>(
+  options: Options<LlmConfigControllerGetConnectionModelsV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    LlmConfigControllerGetConnectionModelsV1Responses,
+    LlmConfigControllerGetConnectionModelsV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/llm/configs/{id}/models",
     ...options,
   });
 
@@ -317,6 +365,34 @@ export const todosControllerCreateV1 = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * List todos and in-flight generation jobs (newest first)
+ */
+export const todosControllerFindActivityV1 = <ThrowOnError extends boolean = false>(
+  options?: Options<TodosControllerFindActivityV1Data, ThrowOnError>,
+) =>
+  (options?.client ?? client).get<TodosControllerFindActivityV1Responses, unknown, ThrowOnError>({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/activity",
+    ...options,
+  });
+
+/**
+ * Get todo generation job status
+ */
+export const todosControllerGetGenerationJobStatusV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerGetGenerationJobStatusV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    TodosControllerGetGenerationJobStatusV1Responses,
+    TodosControllerGetGenerationJobStatusV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/generation-jobs/{jobId}",
+    ...options,
+  });
+
+/**
  * Delete a todo
  */
 export const todosControllerRemoveV1 = <ThrowOnError extends boolean = false>(
@@ -361,6 +437,46 @@ export const todosControllerUpdateV1 = <ThrowOnError extends boolean = false>(
   >({
     security: [{ scheme: "bearer", type: "http" }],
     url: "/api/v1/todos/{id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Generate and persist todos synchronously
+ */
+export const todosControllerGenerateSyncV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerGenerateSyncV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    TodosControllerGenerateSyncV1Responses,
+    TodosControllerGenerateSyncV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/generate-sync",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Queue todo generation
+ */
+export const todosControllerGenerateAsyncV1 = <ThrowOnError extends boolean = false>(
+  options: Options<TodosControllerGenerateAsyncV1Data, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    TodosControllerGenerateAsyncV1Responses,
+    TodosControllerGenerateAsyncV1Errors,
+    ThrowOnError
+  >({
+    security: [{ scheme: "bearer", type: "http" }],
+    url: "/api/v1/todos/generate",
     ...options,
     headers: {
       "Content-Type": "application/json",
