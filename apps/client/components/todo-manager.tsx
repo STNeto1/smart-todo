@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useForm } from "@tanstack/react-form";
+import { useStore } from "@tanstack/react-store";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   llmConfigControllerListConfigsV1Options,
@@ -57,11 +58,23 @@ const MAX_TODO_COMMENT_LENGTH = 1000;
 
 type GenerationSource = TodoResponseDto["generationSource"];
 
+type AiGenerateFormValues = {
+  prompt: string;
+  connectionId: string;
+  model: string;
+  taskCount: string;
+};
+
+type NewCommentFormValues = {
+  drafts: Record<string, string>;
+  sources: Record<string, GenerationSource>;
+};
+
 type ActiveModelsItem = {
   connectionId: string;
   provider: "openai" | "anthropic";
   ok: boolean;
-  models: string[];
+  models: Array<{ id: string; displayName: string }>;
   error?: string;
 };
 
@@ -95,29 +108,6 @@ function sourceLabel(source: GenerationSource): string {
 
 function toggleTagSelection(current: string[], tagId: string): string[] {
   return current.includes(tagId) ? current.filter((id) => id !== tagId) : [...current, tagId];
-}
-
-function formatModelName(modelName: string): string {
-  // Clean up common model name patterns
-  if (modelName.includes("gpt-4")) {
-    if (modelName.includes("turbo")) return "GPT-4 Turbo";
-    if (modelName.includes("o")) return "GPT-4o";
-    return "GPT-4";
-  }
-  if (modelName.includes("gpt-3.5-turbo")) return "GPT-3.5 Turbo";
-  if (modelName.includes("claude-3-5-sonnet")) return "Claude 3.5 Sonnet";
-  if (modelName.includes("claude-3-opus")) return "Claude 3 Opus";
-  if (modelName.includes("claude-3-sonnet")) return "Claude 3 Sonnet";
-  if (modelName.includes("claude-3-haiku")) return "Claude 3 Haiku";
-
-  // Return original if no pattern matches
-  return modelName;
-}
-
-function isRecommendedModel(modelName: string): boolean {
-  // Mark certain models as recommended
-  const recommended = ["gpt-4", "claude-3-5-sonnet", "gpt-4-turbo", "gpt-4o"];
-  return recommended.some((r) => modelName.includes(r));
 }
 
 export function TodoManager() {
@@ -175,18 +165,12 @@ export function TodoManager() {
   const generateSyncMutation = useMutation(todosControllerGenerateSyncV1Mutation());
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
-  const [commentSources, setCommentSources] = useState<Record<string, GenerationSource>>({});
+  const [manualErrorMessage, setManualErrorMessage] = useState<string | null>(null);
   const [editingComment, setEditingComment] = useState<{
     todoId: string;
     commentId: string;
   } | null>(null);
   const [editingCommentContent, setEditingCommentContent] = useState("");
-  const [manualErrorMessage, setManualErrorMessage] = useState<string | null>(null);
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [aiConnectionId, setAiConnectionId] = useState("");
-  const [aiModel, setAiModel] = useState("");
-  const [aiCount, setAiCount] = useState("3");
 
   const activeError =
     createMutation.error ??
@@ -269,6 +253,61 @@ export function TodoManager() {
     },
   });
 
+  const generateForm = useForm({
+    defaultValues: {
+      prompt: "",
+      connectionId: "",
+      model: "",
+      taskCount: "3",
+    } as AiGenerateFormValues,
+  });
+
+  const newCommentForm = useForm({
+    defaultValues: {
+      drafts: {},
+      sources: {},
+    } as NewCommentFormValues,
+  });
+
+  const submitEditedComment = async () => {
+    if (!editingComment) {
+      return;
+    }
+
+    const parsed = zUpdateTodoCommentDto.safeParse({
+      content: editingCommentContent.trim(),
+    });
+
+    if (!parsed.success) {
+      return;
+    }
+
+    const todoItem = _activity.find(
+      (row): row is TodoActivityItemDto & { kind: "todo"; todo: TodoResponseDto } =>
+        row.kind === "todo" && row.todo != null && row.todo.id === editingComment.todoId,
+    );
+    if (!todoItem?.todo) {
+      return;
+    }
+
+    try {
+      await updateCommentMutation.mutateAsync({
+        path: { id: editingComment.todoId, commentId: editingComment.commentId },
+        body: parsed.data,
+      });
+
+      toast.success(`Updated comment on "${todoItem.todo.title}"`);
+      setEditingComment(null);
+      setEditingCommentContent("");
+      await invalidateActivity();
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const generateValues = useStore(generateForm.store, (s) => s.values);
+  const newCommentValues = useStore(newCommentForm.store, (s) => s.values);
+
   const stats = useMemo(() => {
     const todoRows = _activity
       .filter((item): item is TodoActivityItemDto & { kind: "todo"; todo: TodoResponseDto } => {
@@ -292,24 +331,25 @@ export function TodoManager() {
     return new Map((activeModels ?? []).map((item) => [item.connectionId, item]));
   }, [activeModels]);
 
-  const selectedConnectionModels = aiConnectionId
-    ? (activeModelsByConnection.get(aiConnectionId)?.models ?? [])
+  const selectedConnectionModels = generateValues.connectionId
+    ? (activeModelsByConnection.get(generateValues.connectionId)?.models ?? [])
     : [];
-  const selectedConnection = aiConnectionId
-    ? (enabledConnections.find((connection) => connection.id === aiConnectionId) ?? null)
+  const selectedConnection = generateValues.connectionId
+    ? (enabledConnections.find((connection) => connection.id === generateValues.connectionId) ??
+      null)
     : null;
-  const selectedConnectionStatus = aiConnectionId
-    ? (activeModelsByConnection.get(aiConnectionId) ?? null)
+  const selectedConnectionStatus = generateValues.connectionId
+    ? (activeModelsByConnection.get(generateValues.connectionId) ?? null)
     : null;
 
   const isGenerating = generateSyncMutation.isPending || generateAsyncMutation.isPending;
 
   const canGenerateSync =
-    aiPrompt.trim().length > 0 &&
-    aiConnectionId.length > 0 &&
-    aiModel.length > 0 &&
+    generateValues.prompt.trim().length > 0 &&
+    generateValues.connectionId.length > 0 &&
+    generateValues.model.length > 0 &&
     selectedConnectionStatus?.ok === true &&
-    selectedConnectionModels.includes(aiModel) &&
+    selectedConnectionModels.some((m) => m.id === generateValues.model) &&
     !isGenerating;
 
   const startEditing = (todo: TodoResponseDto) => {
@@ -354,12 +394,16 @@ export function TodoManager() {
     if (editingId === todo.id) {
       cancelEditing();
     }
+    if (editingComment?.todoId === todo.id) {
+      setEditingComment(null);
+      setEditingCommentContent("");
+    }
     await invalidateActivity();
   };
 
   const handleCreateComment = async (todo: TodoResponseDto) => {
-    const content = (commentDrafts[todo.id] ?? "").trim();
-    const generationSource = commentSources[todo.id] ?? "manual";
+    const content = (newCommentValues.drafts[todo.id] ?? "").trim();
+    const generationSource = newCommentValues.sources[todo.id] ?? "manual";
 
     const parsed = zCreateTodoCommentDto.safeParse({ content, generationSource });
     if (!parsed.success) {
@@ -371,14 +415,14 @@ export function TodoManager() {
       body: parsed.data,
     });
 
-    setCommentDrafts((current) => ({
-      ...current,
+    newCommentForm.setFieldValue("drafts", {
+      ...newCommentValues.drafts,
       [todo.id]: "",
-    }));
-    setCommentSources((current) => ({
-      ...current,
+    });
+    newCommentForm.setFieldValue("sources", {
+      ...newCommentValues.sources,
       [todo.id]: "manual",
-    }));
+    });
     toast.success(`Added comment to "${todo.title}"`);
     await invalidateActivity();
   };
@@ -393,29 +437,6 @@ export function TodoManager() {
     setEditingCommentContent("");
   };
 
-  const handleUpdateComment = async (todo: TodoResponseDto) => {
-    if (!editingComment || editingComment.todoId !== todo.id) {
-      return;
-    }
-
-    const parsed = zUpdateTodoCommentDto.safeParse({
-      content: editingCommentContent.trim(),
-    });
-
-    if (!parsed.success) {
-      return;
-    }
-
-    await updateCommentMutation.mutateAsync({
-      path: { id: todo.id, commentId: editingComment.commentId },
-      body: parsed.data,
-    });
-
-    toast.success(`Updated comment on "${todo.title}"`);
-    cancelEditingComment();
-    await invalidateActivity();
-  };
-
   const handleDeleteComment = async (
     todo: TodoResponseDto,
     comment: TodoResponseDto["comments"][number],
@@ -428,7 +449,7 @@ export function TodoManager() {
       path: { id: todo.id, commentId: comment.id },
     });
 
-    if (editingComment?.commentId === comment.id) {
+    if (editingComment?.todoId === todo.id && editingComment.commentId === comment.id) {
       cancelEditingComment();
     }
     toast.success(`Deleted comment from "${todo.title}"`);
@@ -436,13 +457,13 @@ export function TodoManager() {
   };
 
   const handleConnectionChange = (connectionId: string | null) => {
-    setAiConnectionId(connectionId ?? "");
-    setAiModel("");
+    generateForm.setFieldValue("connectionId", connectionId ?? "");
+    generateForm.setFieldValue("model", "");
   };
 
   const handleGenerateSync = async () => {
-    const normalizedPrompt = aiPrompt.trim();
-    const selectedCount = Number.parseInt(aiCount, 10);
+    const normalizedPrompt = generateValues.prompt.trim();
+    const selectedCount = Number.parseInt(generateValues.taskCount, 10);
 
     if (!canGenerateSync || Number.isNaN(selectedCount)) {
       return;
@@ -451,20 +472,20 @@ export function TodoManager() {
     const response = (await generateSyncMutation.mutateAsync({
       body: {
         prompt: normalizedPrompt,
-        connectionId: aiConnectionId,
-        model: aiModel,
+        connectionId: generateValues.connectionId,
+        model: generateValues.model,
         count: selectedCount,
       },
     })) as GenerateTodosSyncResponseDto;
 
     toast.success(`Generated ${response.todos.length} todo(s) with ${response.model}`);
-    setAiPrompt("");
+    generateForm.setFieldValue("prompt", "");
     await Promise.all([invalidateActivity(), invalidateTags()]);
   };
 
   const handleGenerateAsync = async () => {
-    const normalizedPrompt = aiPrompt.trim();
-    const selectedCount = Number.parseInt(aiCount, 10);
+    const normalizedPrompt = generateValues.prompt.trim();
+    const selectedCount = Number.parseInt(generateValues.taskCount, 10);
 
     if (!canGenerateSync || Number.isNaN(selectedCount)) {
       return;
@@ -476,14 +497,14 @@ export function TodoManager() {
       const queuedJob = await generateAsyncMutation.mutateAsync({
         body: {
           prompt: normalizedPrompt,
-          connectionId: aiConnectionId,
-          model: aiModel,
+          connectionId: generateValues.connectionId,
+          model: generateValues.model,
           count: selectedCount,
         },
       });
 
       toast.success(`Queued generation job #${queuedJob.jobId}`);
-      setAiPrompt("");
+      generateForm.setFieldValue("prompt", "");
       await invalidateActivity();
     } catch (error) {
       setManualErrorMessage(getErrorMessage(error));
@@ -690,23 +711,30 @@ export function TodoManager() {
                 <label htmlFor="ai-prompt" className="text-sm font-medium text-foreground block">
                   Describe Your Work
                 </label>
-                <Textarea
-                  id="ai-prompt"
-                  value={aiPrompt}
-                  onChange={(event) => setAiPrompt(event.target.value)}
-                  placeholder="Example: I need to plan a product launch including research, design mockups, stakeholder meetings, and marketing materials..."
-                  maxLength={2000}
-                  disabled={isGenerating}
-                  className="min-h-32 resize-none bg-background/70 backdrop-blur-sm"
-                />
-                <p className="text-xs text-muted-foreground">{aiPrompt.length}/2000 characters</p>
+                <generateForm.Field name="prompt">
+                  {(field) => (
+                    <Textarea
+                      id="ai-prompt"
+                      value={field.state.value}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                      onBlur={field.handleBlur}
+                      placeholder="Example: I need to plan a product launch including research, design mockups, stakeholder meetings, and marketing materials..."
+                      maxLength={2000}
+                      disabled={isGenerating}
+                      className="min-h-32 resize-none bg-background/70 backdrop-blur-sm"
+                    />
+                  )}
+                </generateForm.Field>
+                <p className="text-xs text-muted-foreground">
+                  {generateValues.prompt.length}/2000 characters
+                </p>
               </div>
 
               <div className="flex flex-col gap-3 md:flex-row md:justify-between">
                 <div className="min-w-0 w-full space-y-3 md:flex-1">
                   <label className="text-sm font-medium text-foreground block">AI Connection</label>
                   <Select
-                    value={aiConnectionId}
+                    value={generateValues.connectionId}
                     onValueChange={handleConnectionChange}
                     disabled={isGenerating || enabledConnections.length === 0}
                   >
@@ -734,43 +762,34 @@ export function TodoManager() {
                 <div className="min-w-0 w-full space-y-3 md:flex-1">
                   <label className="text-sm font-medium text-foreground block">Model</label>
                   <Select
-                    value={aiModel}
-                    onValueChange={(value) => setAiModel(value ?? "")}
+                    value={generateValues.model}
+                    onValueChange={(value) => generateForm.setFieldValue("model", value ?? "")}
                     disabled={
                       isGenerating ||
-                      !aiConnectionId ||
+                      !generateValues.connectionId ||
                       selectedConnectionStatus?.ok !== true ||
                       selectedConnectionModels.length === 0
                     }
                   >
                     <SelectTrigger className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}>
                       <SelectValue placeholder="Select model">
-                        {aiModel && (
+                        {generateValues.model && (
                           <span className="flex min-w-0 items-center gap-2">
-                            {formatModelName(aiModel)}
-                            {isRecommendedModel(aiModel) && (
-                              <Badge variant="secondary" className="text-xs px-1.5 py-0">
-                                ⭐
-                              </Badge>
-                            )}
+                            {selectedConnectionModels.find((m) => m.id === generateValues.model)
+                              ?.displayName ?? generateValues.model}
                           </span>
                         )}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {selectedConnectionModels.map((modelName) => (
-                        <SelectItem key={modelName} value={modelName}>
-                          <span className="flex items-center gap-2">
-                            {formatModelName(modelName)}
-                            {isRecommendedModel(modelName) && (
-                              <span className="text-xs opacity-70">⭐</span>
-                            )}
-                          </span>
+                      {selectedConnectionModels.map((model) => (
+                        <SelectItem key={model.id} value={model.id}>
+                          <span className="flex items-center gap-2">{model.displayName}</span>
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  {aiConnectionId && selectedConnectionStatus?.ok === false && (
+                  {generateValues.connectionId && selectedConnectionStatus?.ok === false && (
                     <p className="text-destructive text-xs">
                       {selectedConnectionStatus.error ?? "Unable to list models"}
                     </p>
@@ -782,8 +801,8 @@ export function TodoManager() {
                     Number of Tasks
                   </label>
                   <Select
-                    value={aiCount}
-                    onValueChange={(value) => setAiCount(value ?? "3")}
+                    value={generateValues.taskCount}
+                    onValueChange={(value) => generateForm.setFieldValue("taskCount", value ?? "3")}
                     disabled={isGenerating}
                   >
                     <SelectTrigger className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}>
@@ -807,15 +826,16 @@ export function TodoManager() {
                   size="lg"
                   className="h-14 w-full gap-2 sm:basis-0 sm:grow-3"
                 >
-                  {generateAsyncMutation.isPending ? (
+                  {generateSyncMutation.isPending ? (
                     <>
                       <Spinner className="size-4" />
-                      Queueing...
+                      Generating...
                     </>
                   ) : (
                     <>
                       <SparklesIcon className="size-4" />
-                      Generate {aiCount} {Number(aiCount) === 1 ? "Task" : "Tasks"} (Sync)
+                      Generate {generateValues.taskCount}{" "}
+                      {Number(generateValues.taskCount) === 1 ? "Task" : "Tasks"} (Sync)
                     </>
                   )}
                 </Button>
@@ -826,10 +846,17 @@ export function TodoManager() {
                   size="lg"
                   className="h-14 w-full gap-2 sm:basis-0 sm:grow-2"
                 >
-                  <>
-                    <SparklesIcon className="size-4" />
-                    I'm Feeling Lucky (Async)
-                  </>
+                  {generateAsyncMutation.isPending ? (
+                    <>
+                      <Spinner className="size-4" />
+                      Queueing...
+                    </>
+                  ) : (
+                    <>
+                      <SparklesIcon className="size-4" />
+                      I'm Feeling Lucky (Async)
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
@@ -907,8 +934,7 @@ export function TodoManager() {
                   createCommentMutation.isPending ||
                   updateCommentMutation.isPending ||
                   removeCommentMutation.isPending;
-                const draftComment = commentDrafts[todo.id] ?? "";
-                const _draftCommentSource = commentSources[todo.id] ?? "manual";
+                const draftComment = newCommentValues.drafts[todo.id] ?? "";
 
                 return (
                   <Collapsible
@@ -1080,7 +1106,7 @@ export function TodoManager() {
                                     ) : (
                                       <div className="min-w-0 space-y-2">
                                         {todo.comments.map((comment) => {
-                                          const isEditingComment =
+                                          const isEditingCommentRow =
                                             editingComment?.todoId === todo.id &&
                                             editingComment.commentId === comment.id;
                                           const canSaveEditedComment =
@@ -1091,7 +1117,7 @@ export function TodoManager() {
                                               key={comment.id}
                                               className="flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-2.5 shadow-(--shadow-organic-sm) sm:p-3"
                                             >
-                                              {isEditingComment ? (
+                                              {isEditingCommentRow ? (
                                                 <>
                                                   <Textarea
                                                     value={editingCommentContent}
@@ -1104,7 +1130,9 @@ export function TodoManager() {
                                                   <div className="flex flex-wrap justify-end gap-2 pt-0.5">
                                                     <Button
                                                       size="sm"
-                                                      onClick={() => handleUpdateComment(todo)}
+                                                      onClick={() => {
+                                                        void submitEditedComment();
+                                                      }}
                                                       disabled={!canSaveEditedComment}
                                                     >
                                                       {updateCommentMutation.isPending
@@ -1190,10 +1218,10 @@ export function TodoManager() {
                                       <Textarea
                                         value={draftComment}
                                         onChange={(e) =>
-                                          setCommentDrafts((current) => ({
-                                            ...current,
+                                          newCommentForm.setFieldValue("drafts", {
+                                            ...newCommentValues.drafts,
                                             [todo.id]: e.target.value,
-                                          }))
+                                          })
                                         }
                                         placeholder="Add a comment..."
                                         maxLength={MAX_TODO_COMMENT_LENGTH}

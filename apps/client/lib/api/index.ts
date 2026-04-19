@@ -48,6 +48,8 @@ export type {
   HealthControllerCheckV1Response,
   HealthControllerCheckV1Responses,
   LlmActiveModelsItemDto,
+  LlmModelOptionDto,
+  ProviderModelsCatalogBlockDto,
   LlmConfigControllerCreateConfigV1Data,
   LlmConfigControllerCreateConfigV1Errors,
   LlmConfigControllerCreateConfigV1Response,

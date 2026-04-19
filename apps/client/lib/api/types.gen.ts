@@ -13,6 +13,16 @@ export type LlmConfigResponseDto = {
   updatedAt: string;
 };
 
+export type LlmModelOptionDto = {
+  id: string;
+  displayName: string;
+};
+
+export type ProviderModelsCatalogBlockDto = {
+  models: Array<LlmModelOptionDto>;
+  default: string;
+};
+
 export type LlmActiveModelsItemDto = {
   /**
    * LLM configuration ID
@@ -24,9 +34,9 @@ export type LlmActiveModelsItemDto = {
    */
   ok: boolean;
   /**
-   * Available model identifiers
+   * Models allowed for this connection (id + API-defined display name)
    */
-  models: Array<string>;
+  models: Array<LlmModelOptionDto>;
   /**
    * Error message when model fetch failed
    */
@@ -387,7 +397,10 @@ export type LlmConfigControllerGetAvailableModelsV1Responses = {
   /**
    * Returns available models
    */
-  200: unknown;
+  200: {
+    openai: ProviderModelsCatalogBlockDto;
+    anthropic: ProviderModelsCatalogBlockDto;
+  };
 };
 
 export type LlmConfigControllerListActiveModelsV1Data = {
@@ -434,7 +447,7 @@ export type LlmConfigControllerGetConnectionModelsV1Responses = {
   /**
    * Returns available models for the selected connection
    */
-  200: Array<string>;
+  200: Array<LlmModelOptionDto>;
 };
 
 export type LlmConfigControllerGetConnectionModelsV1Response =

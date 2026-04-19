@@ -11,11 +11,16 @@ export const zLlmConfigResponseDto = z.object({
   updatedAt: z.iso.datetime(),
 });
 
+export const zLlmModelOptionDto = z.object({
+  id: z.string(),
+  displayName: z.string(),
+});
+
 export const zLlmActiveModelsItemDto = z.object({
   connectionId: z.string(),
   provider: z.enum(["openai", "anthropic"]),
   ok: z.boolean(),
-  models: z.array(z.string()),
+  models: z.array(zLlmModelOptionDto),
   error: z.string().optional(),
 });
 
@@ -199,7 +204,7 @@ export const zLlmConfigControllerGetConnectionModelsV1Path = z.object({
 /**
  * Returns available models for the selected connection
  */
-export const zLlmConfigControllerGetConnectionModelsV1Response = z.array(z.string());
+export const zLlmConfigControllerGetConnectionModelsV1Response = z.array(zLlmModelOptionDto);
 
 export const zLlmConfigControllerDeleteConfigV1Path = z.object({
   id: z.string(),

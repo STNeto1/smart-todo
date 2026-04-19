@@ -658,7 +658,7 @@ export class TodosService {
       dto.connectionId,
     );
 
-    if (!availableModels.includes(model)) {
+    if (!availableModels.some((entry) => entry.id === model)) {
       throw new BadRequestException("Selected model is not available for this connection");
     }
 

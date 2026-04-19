@@ -84,7 +84,9 @@ describe("TodosService", () => {
       provider: LLMProvider.OPENAI,
       isEnabled: true,
     } as never);
-    llmConfigServiceMock.listModelsForConnection.mockResolvedValue(["gpt-4o"]);
+    llmConfigServiceMock.listModelsForConnection.mockResolvedValue([
+      { id: "gpt-4o", displayName: "GPT-4o" },
+    ]);
     llmConfigServiceMock.getDecryptedApiKey.mockResolvedValue("sk-test-key");
     todoGenerationJobServiceMock.listIncompleteJobsForUser.mockResolvedValue([]);
     mockedGenerateText.mockReset();
@@ -137,7 +139,9 @@ describe("TodosService", () => {
     };
 
     it("throws when model is not available for connection", async () => {
-      llmConfigServiceMock.listModelsForConnection.mockResolvedValue(["other-model"]);
+      llmConfigServiceMock.listModelsForConnection.mockResolvedValue([
+        { id: "other-model", displayName: "Other" },
+      ]);
       await expect(service.generateAndPersistTodos(userId, baseDto)).rejects.toBeInstanceOf(
         BadRequestException,
       );
@@ -224,7 +228,7 @@ describe("TodosService", () => {
         isEnabled: true,
       } as never);
       llmConfigServiceMock.listModelsForConnection.mockResolvedValue([
-        "claude-3-5-sonnet-20241022",
+        { id: "claude-3-5-sonnet-20241022", displayName: "Claude 3.5 Sonnet" },
       ]);
       const payload = buildGeneratedPayload(2);
       mockedGenerateText.mockResolvedValue({ output: payload } as never);

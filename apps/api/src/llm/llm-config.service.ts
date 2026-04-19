@@ -9,10 +9,12 @@ import {
   ANTHROPIC_MODELS,
   CreateLLMConfigDto,
   LLMActiveModelsItemDto,
+  LLMModelOptionDto,
   OPENAI_MODELS,
   UpdateLLMConfigDto,
   LLMConfigResponseDto,
   LLMProvider,
+  toLlmModelOptionDtos,
 } from "./dto/llm-config.dto";
 import { EncryptionUtil } from "./utils/encryption.util";
 
@@ -57,7 +59,7 @@ export class LLMConfigService {
   private filterToCuratedModels(provider: LLMProvider, providerModelIds: string[]): string[] {
     const curated = provider === LLMProvider.OPENAI ? OPENAI_MODELS : ANTHROPIC_MODELS;
     const available = new Set(providerModelIds);
-    return curated.filter((id) => available.has(id));
+    return Object.keys(curated).filter((id) => available.has(id));
   }
 
   private async listProviderModels(provider: LLMProvider, apiKey: string): Promise<string[]> {
@@ -178,20 +180,20 @@ export class LLMConfigService {
     return config;
   }
 
-  async listModelsForConnection(userId: string, configId: string): Promise<string[]> {
+  async listModelsForConnection(userId: string, configId: string): Promise<LLMModelOptionDto[]> {
     const config = await this.getEnabledConfigOrThrow(userId, configId);
     const provider = config.provider as LLMProvider;
     const decryptedApiKey = this.decryptApiKey(config.apiKey);
     const providerModels = await this.listProviderModels(provider, decryptedApiKey);
-    const models = this.filterToCuratedModels(provider, providerModels);
+    const modelIds = this.filterToCuratedModels(provider, providerModels);
 
-    if (models.length === 0) {
+    if (modelIds.length === 0) {
       throw new BadRequestException(
         "No supported models match both our curated list and models available to your API key",
       );
     }
 
-    return models;
+    return toLlmModelOptionDtos(provider, modelIds);
   }
 
   async listActiveConfigsWithModels(userId: string): Promise<LLMActiveModelsItemDto[]> {
@@ -207,9 +209,9 @@ export class LLMConfigService {
           const provider = config.provider as LLMProvider;
           const decryptedApiKey = this.decryptApiKey(config.apiKey);
           const providerModels = await this.listProviderModels(provider, decryptedApiKey);
-          const models = this.filterToCuratedModels(provider, providerModels);
+          const modelIds = this.filterToCuratedModels(provider, providerModels);
 
-          if (models.length === 0) {
+          if (modelIds.length === 0) {
             return {
               connectionId: config.id,
               provider,
@@ -224,7 +226,7 @@ export class LLMConfigService {
             connectionId: config.id,
             provider,
             ok: true,
-            models,
+            models: toLlmModelOptionDtos(provider, modelIds),
           } satisfies LLMActiveModelsItemDto;
         } catch (error) {
           return {

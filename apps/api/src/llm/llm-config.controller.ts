@@ -18,10 +18,13 @@ import {
   LLMConfigResponseDto,
   LLMActiveModelsItemDto,
   LLMConfigParamsDto,
+  LLMModelOptionDto,
   LLMProvider,
   OPENAI_MODELS,
   ANTHROPIC_MODELS,
   DEFAULT_MODELS,
+  ProviderModelsCatalogBlockDto,
+  toLlmModelOptionDtos,
 } from "./dto/llm-config.dto";
 
 @ApiTags("LLM Config")
@@ -47,14 +50,14 @@ export class LLMConfigController {
     status: HttpStatus.OK,
     description: "Returns available models",
   })
-  getAvailableModels(): Record<LLMProvider, { models: readonly string[]; default: string }> {
+  getAvailableModels(): Record<LLMProvider, ProviderModelsCatalogBlockDto> {
     return {
       [LLMProvider.OPENAI]: {
-        models: OPENAI_MODELS,
+        models: toLlmModelOptionDtos(LLMProvider.OPENAI, Object.keys(OPENAI_MODELS)),
         default: DEFAULT_MODELS[LLMProvider.OPENAI],
       },
       [LLMProvider.ANTHROPIC]: {
-        models: ANTHROPIC_MODELS,
+        models: toLlmModelOptionDtos(LLMProvider.ANTHROPIC, Object.keys(ANTHROPIC_MODELS)),
         default: DEFAULT_MODELS[LLMProvider.ANTHROPIC],
       },
     };
@@ -83,7 +86,7 @@ export class LLMConfigController {
   @ApiResponse({
     status: HttpStatus.OK,
     description: "Returns supported models for the selected connection",
-    type: String,
+    type: LLMModelOptionDto,
     isArray: true,
   })
   @ApiResponse({
@@ -97,7 +100,7 @@ export class LLMConfigController {
   async getConnectionModels(
     @Session() session: UserSession,
     @Param() params: LLMConfigParamsDto,
-  ): Promise<string[]> {
+  ): Promise<LLMModelOptionDto[]> {
     return this.llmConfigService.listModelsForConnection(session.user.id, params.id);
   }
 

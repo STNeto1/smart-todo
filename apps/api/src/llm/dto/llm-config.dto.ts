@@ -6,23 +6,79 @@ export enum LLMProvider {
   ANTHROPIC = "anthropic",
 }
 
-export const OPENAI_MODELS = ["gpt-5.4", "gpt-5.4-nano", "gpt-5-codex", "gpt-5.1"] as const;
+/** Curated OpenAI model id → API-controlled display name (labels are not taken from the provider). */
+export const OPENAI_MODELS = {
+  "gpt-5.4": "GPT-5.4",
+  "gpt-5.4-nano": "GPT-5.4 Nano",
+  "gpt-5-codex": "GPT-5 Codex",
+  "gpt-5.1": "GPT-5.1",
+} as const satisfies Readonly<Record<string, string>>;
 
-export const ANTHROPIC_MODELS = [
-  "claude-sonnet-4.6",
-  "claude-opus-4.6",
-  "claude-sonnet-4.5",
-  "claude-opus-4.5",
-  "claude-haiku-4.5",
-] as const;
+/** Curated Anthropic model id → API-controlled display name. */
+export const ANTHROPIC_MODELS = {
+  "claude-sonnet-4.6": "Claude Sonnet 4.6",
+  "claude-opus-4.6": "Claude Opus 4.6",
+  "claude-sonnet-4.5": "Claude Sonnet 4.5",
+  "claude-opus-4.5": "Claude Opus 4.5",
+  "claude-haiku-4.5": "Claude Haiku 4.5",
+} as const satisfies Readonly<Record<string, string>>;
 
-export type OpenAIModel = (typeof OPENAI_MODELS)[number];
-export type AnthropicModel = (typeof ANTHROPIC_MODELS)[number];
+export type OpenAIModelId = keyof typeof OPENAI_MODELS;
+export type AnthropicModelId = keyof typeof ANTHROPIC_MODELS;
 
-export const DEFAULT_MODELS: Record<LLMProvider, string> = {
-  [LLMProvider.OPENAI]: "gpt-4o",
-  [LLMProvider.ANTHROPIC]: "claude-3-5-sonnet-20241022",
+/** Joined lookup for display names by provider. */
+export const CURATED_MODEL_LABELS = {
+  [LLMProvider.OPENAI]: OPENAI_MODELS,
+  [LLMProvider.ANTHROPIC]: ANTHROPIC_MODELS,
+} as const satisfies Record<LLMProvider, Readonly<Record<string, string>>>;
+
+export function displayNameForCuratedModel(provider: LLMProvider, modelId: string): string {
+  const table = CURATED_MODEL_LABELS[provider] as Readonly<Record<string, string>>;
+  return table[modelId] ?? modelId;
+}
+
+export class LLMModelOptionDto {
+  @ApiProperty({
+    description: "Upstream / provider model identifier (sent to the vendor API)",
+    example: "gpt-5.1",
+  })
+  id: string;
+
+  @ApiProperty({
+    description: "Human-readable model name defined by this API (not the provider’s title)",
+    example: "GPT-5.1",
+  })
+  displayName: string;
+}
+
+export function toLlmModelOptionDtos(
+  provider: LLMProvider,
+  modelIds: string[],
+): LLMModelOptionDto[] {
+  return modelIds.map((id) => ({
+    id,
+    displayName: displayNameForCuratedModel(provider, id),
+  }));
+}
+
+export const DEFAULT_MODELS: Record<LLMProvider, OpenAIModelId | AnthropicModelId> = {
+  [LLMProvider.OPENAI]: "gpt-5.1",
+  [LLMProvider.ANTHROPIC]: "claude-sonnet-4.6",
 };
+
+export class ProviderModelsCatalogBlockDto {
+  @ApiProperty({
+    description: "Curated models for this provider (id + API-defined display name)",
+    type: [LLMModelOptionDto],
+  })
+  models: LLMModelOptionDto[];
+
+  @ApiProperty({
+    description: "Default model id for new selections",
+    example: "gpt-5.1",
+  })
+  default: string;
+}
 
 export class CreateLLMConfigDto {
   @ApiProperty({
@@ -122,10 +178,10 @@ export class LLMActiveModelsItemDto {
   ok: boolean;
 
   @ApiProperty({
-    description: "Available model identifiers",
-    type: [String],
+    description: "Models allowed for this connection (id + API-defined display name)",
+    type: [LLMModelOptionDto],
   })
-  models: string[];
+  models: LLMModelOptionDto[];
 
   @ApiProperty({
     description: "Error message when model fetch failed",
