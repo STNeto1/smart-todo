@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import type { ComponentProps } from "react";
 
 import {
   SidebarGroup,
@@ -27,7 +28,9 @@ export function NavSecondary({
         <SidebarMenu>
           {items.map((item) => (
             <SidebarMenuItem key={item.title}>
-              <SidebarMenuButton render={<Link href={item.url} />}>
+              <SidebarMenuButton
+                render={<Link href={item.url as ComponentProps<typeof Link>["href"]} />}
+              >
                 {item.icon}
                 <span>{item.title}</span>
               </SidebarMenuButton>

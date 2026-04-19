@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import type { ComponentProps, ReactNode } from "react";
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -8,7 +8,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { CirclePlusIcon, MailIcon } from "lucide-react";
 import Link from "next/link";
 
 export function NavMain({
@@ -17,7 +16,7 @@ export function NavMain({
   items: {
     title: string;
     url: string;
-    icon?: React.ReactNode;
+    icon?: ReactNode;
   }[];
 }) {
   return (
@@ -26,7 +25,10 @@ export function NavMain({
         <SidebarMenu>
           {items.map((item) => (
             <SidebarMenuItem key={item.title}>
-              <SidebarMenuButton tooltip={item.title} render={<Link href={item.url} />}>
+              <SidebarMenuButton
+                tooltip={item.title}
+                render={<Link href={item.url as ComponentProps<typeof Link>["href"]} />}
+              >
                 {item.icon}
                 <span>{item.title}</span>
               </SidebarMenuButton>

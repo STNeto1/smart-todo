@@ -2,7 +2,7 @@
 
 import { useForm } from "@tanstack/react-form";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { useSignUpMutation } from "@/hooks/use-auth-mutations";
 import { useAuth } from "@/hooks/use-auth";
@@ -23,6 +23,20 @@ const signUpSchema = z.object({
 type TSignUpForm = z.infer<typeof signUpSchema>;
 
 export default function SignUpPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-svh flex-col items-center justify-center bg-gradient-to-br from-background via-background to-accent/5 p-6 md:p-10">
+          <Spinner className="size-8" />
+        </div>
+      }
+    >
+      <SignUpContent />
+    </Suspense>
+  );
+}
+
+function SignUpContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl =

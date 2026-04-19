@@ -13,5 +13,39 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    volumes:
+      - api_data:/data
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: file:/data/dev.sqlite
+      REDIS_URL: redis://redis:6379
+      BETTER_AUTH_URL: http://localhost:4000
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in a .env file (see .env.example)}
+      LLM_ENCRYPTION_KEY: ${LLM_ENCRYPTION_KEY:?Set LLM_ENCRYPTION_KEY in a .env file (see .env.example)}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  client:
+    build:
+      context: .
+      dockerfile: apps/client/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+    depends_on:
+      - api
+
 volumes:
   redis_data:
+  api_data:
