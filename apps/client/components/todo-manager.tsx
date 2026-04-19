@@ -573,245 +573,292 @@ export function TodoManager() {
           )}
 
           <form
-            className="rounded-xl border-2 border-border p-6 space-y-5 bg-muted/30 transition-all hover:border-foreground/20"
+            className="rounded-3xl border-2 border-border bg-muted/30 transition-all duration-(--timing-normal) ease-(--easing-smooth) hover:border-accent/40 hover:shadow-(--shadow-organic-sm) overflow-hidden"
             onSubmit={(event) => {
               event.preventDefault();
               event.stopPropagation();
               createForm.handleSubmit();
             }}
           >
-            <h3 className="text-base font-semibold font-heading">Add New Task</h3>
-            <div className="flex flex-col gap-4 sm:flex-row">
-              <createForm.Field name="title">
+            <div className="p-6 pb-5 border-b border-border/50">
+              <h3 className="text-lg font-semibold font-heading">Add New Task</h3>
+              <p className="text-sm text-muted-foreground mt-1">
+                Create a new task to track your work
+              </p>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <div className="space-y-2">
+                <label
+                  htmlFor="new-task-title"
+                  className="text-sm font-medium text-foreground block"
+                >
+                  Task Title
+                </label>
+                <createForm.Field name="title">
+                  {(field) => (
+                    <Input
+                      id="new-task-title"
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      onBlur={field.handleBlur}
+                      placeholder="e.g., Review project proposal"
+                      maxLength={MAX_TODO_TITLE_LENGTH}
+                      disabled={createMutation.isPending}
+                      className="h-12 text-base"
+                    />
+                  )}
+                </createForm.Field>
+              </div>
+
+              <createForm.Field name="tagIds">
                 {(field) => (
-                  <Input
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    placeholder="What needs to be done?"
-                    maxLength={MAX_TODO_TITLE_LENGTH}
-                    disabled={createMutation.isPending}
-                    className="flex-1"
-                  />
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-foreground block">
+                      Tags{" "}
+                      {field.state.value && field.state.value.length > 0 && (
+                        <span className="text-muted-foreground font-normal">
+                          ({field.state.value.length} selected)
+                        </span>
+                      )}
+                    </label>
+                    {(tags ?? []).length === 0 ? (
+                      <p className="text-muted-foreground text-sm py-2">No tags available yet.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {_tags.map((tag) => {
+                          const selected = field.state.value?.includes(tag.id) ?? false;
+                          return (
+                            <Button
+                              key={tag.id}
+                              size="sm"
+                              variant={selected ? "default" : "outline"}
+                              onClick={() =>
+                                field.handleChange(
+                                  toggleTagSelection(field.state.value ?? [], tag.id),
+                                )
+                              }
+                              type="button"
+                              disabled={createMutation.isPending}
+                              className="transition-all"
+                            >
+                              {tag.name}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
               </createForm.Field>
 
-              <createForm.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
-                {([canSubmit, isSubmitting]) => (
-                  <Button
-                    type="submit"
-                    disabled={!canSubmit || isSubmitting || createMutation.isPending}
-                    className="w-full sm:w-auto sm:min-w-[160px]"
-                  >
-                    {createMutation.isPending ? (
-                      <>
-                        <Spinner className="size-4" />
-                        Creating...
-                      </>
-                    ) : (
-                      "Create Task"
-                    )}
-                  </Button>
-                )}
-              </createForm.Subscribe>
-            </div>
-
-            <createForm.Field name="tagIds">
-              {(field) => (
-                <div className="space-y-2">
-                  <p className="text-muted-foreground text-xs">Tags</p>
-                  {(tags ?? []).length === 0 ? (
-                    <p className="text-muted-foreground text-sm">No tags available yet.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {_tags.map((tag) => {
-                        const selected = field.state.value?.includes(tag.id) ?? false;
-                        return (
-                          <Button
-                            key={tag.id}
-                            size="sm"
-                            variant={selected ? "default" : "outline"}
-                            onClick={() =>
-                              field.handleChange(
-                                toggleTagSelection(field.state.value ?? [], tag.id),
-                              )
-                            }
-                            type="button"
-                            disabled={createMutation.isPending}
-                          >
-                            {tag.name}
-                          </Button>
-                        );
-                      })}
-                    </div>
+              <div className="flex gap-3 pt-2">
+                <createForm.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
+                  {([canSubmit, isSubmitting]) => (
+                    <Button
+                      type="submit"
+                      disabled={!canSubmit || isSubmitting || createMutation.isPending}
+                      size="lg"
+                      className="flex-1"
+                    >
+                      {createMutation.isPending ? (
+                        <>
+                          <Spinner className="size-4" />
+                          Creating...
+                        </>
+                      ) : (
+                        "Create Task"
+                      )}
+                    </Button>
                   )}
-                </div>
-              )}
-            </createForm.Field>
+                </createForm.Subscribe>
+              </div>
+            </div>
           </form>
 
-          <div className="rounded-xl border-2 border-accent/30 p-8 space-y-5 bg-gradient-to-br from-accent/5 via-accent/[0.02] to-transparent relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-accent/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-            <div className="relative">
-              <div className="flex items-center gap-3 mb-2">
-                <SparklesIcon className="size-6 text-accent" />
-                <h3 className="text-xl font-semibold font-heading">AI Generation</h3>
+          <div className="rounded-3xl border-2 border-[oklch(var(--terracotta)/0.2)] bg-linear-to-br from-[oklch(var(--terracotta)/0.06)] via-[oklch(var(--terracotta)/0.02)] to-transparent relative overflow-hidden shadow-(--shadow-organic-sm)">
+            <div className="absolute top-0 right-0 w-80 h-80 bg-[oklch(var(--terracotta)/0.08)] rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
+            <div className="absolute bottom-0 left-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
+
+            <div className="relative p-6 pb-5 border-b border-[oklch(var(--terracotta)/0.15)]">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-3 mb-1">
+                    <SparklesIcon className="size-6 text-[oklch(var(--terracotta))]" />
+                    <h3 className="text-xl font-semibold font-heading">AI Generation</h3>
+                  </div>
+                  <p className="text-muted-foreground text-sm leading-relaxed">
+                    Describe your work and let AI create organized tasks with tags
+                  </p>
+                </div>
               </div>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                Let AI create intelligent tasks, tags, and comments from your description.
-              </p>
             </div>
 
-            {activeModelsError && (
-              <Alert variant="destructive">
-                <XCircleIcon className="size-4" />
-                <AlertDescription>{activeModelsError}</AlertDescription>
-              </Alert>
-            )}
-
-            <div className="relative">
-              <Textarea
-                value={aiPrompt}
-                onChange={(event) => setAiPrompt(event.target.value)}
-                placeholder="Describe what you need to get done, and AI will create organized tasks for you..."
-                maxLength={2000}
-                disabled={isGenerating}
-                className="min-h-28 resize-none bg-background/50"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-muted-foreground text-sm font-medium">Generation Mode</p>
-              <Select
-                value={generationMode}
-                onValueChange={(value) => setGenerationMode((value ?? "async") as GenerationMode)}
-                disabled={isGenerating}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="async">Async (Recommended)</SelectItem>
-                  <SelectItem value="sync">Sync</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="space-y-2">
-                <p className="text-muted-foreground text-sm font-medium">Connection</p>
-                <Select
-                  value={aiConnectionId}
-                  onValueChange={handleConnectionChange}
-                  disabled={isGenerating || enabledConnections.length === 0}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select connection">
-                      {selectedConnection?.description}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {enabledConnections.map((connection: LlmConfigResponseDto) => (
-                      <SelectItem key={connection.id} value={connection.id}>
-                        {connection.description}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="relative p-6 space-y-5">
+              {activeModelsError && (
+                <Alert variant="destructive">
+                  <XCircleIcon className="size-4" />
+                  <AlertDescription>{activeModelsError}</AlertDescription>
+                </Alert>
+              )}
 
               <div className="space-y-2">
-                <p className="text-muted-foreground text-sm font-medium">Model</p>
-                <Select
-                  value={aiModel}
-                  onValueChange={(value) => setAiModel(value ?? "")}
-                  disabled={
-                    isGenerating ||
-                    !aiConnectionId ||
-                    selectedConnectionStatus?.ok !== true ||
-                    selectedConnectionModels.length === 0
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select model" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectedConnectionModels.map((modelName) => (
-                      <SelectItem key={modelName} value={modelName}>
-                        {modelName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-muted-foreground text-sm font-medium">Count</p>
-                <Select
-                  value={aiCount}
-                  onValueChange={(value) => setAiCount(value ?? "3")}
+                <label htmlFor="ai-prompt" className="text-sm font-medium text-foreground block">
+                  Describe Your Work
+                </label>
+                <Textarea
+                  id="ai-prompt"
+                  value={aiPrompt}
+                  onChange={(event) => setAiPrompt(event.target.value)}
+                  placeholder="Example: I need to plan a product launch including research, design mockups, stakeholder meetings, and marketing materials..."
+                  maxLength={2000}
                   disabled={isGenerating}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="1">1</SelectItem>
-                    <SelectItem value="2">2</SelectItem>
-                    <SelectItem value="3">3</SelectItem>
-                    <SelectItem value="4">4</SelectItem>
-                    <SelectItem value="5">5</SelectItem>
-                    <SelectItem value="6">6</SelectItem>
-                    <SelectItem value="7">7</SelectItem>
-                    <SelectItem value="8">8</SelectItem>
-                    <SelectItem value="9">9</SelectItem>
-                    <SelectItem value="10">10</SelectItem>
-                  </SelectContent>
-                </Select>
+                  className="min-h-32 resize-none bg-background/70 backdrop-blur-sm"
+                />
+                <p className="text-xs text-muted-foreground">{aiPrompt.length}/2000 characters</p>
               </div>
-            </div>
 
-            {aiConnectionId && selectedConnectionStatus?.ok === false && (
-              <p className="text-destructive text-xs">
-                Cannot generate for this connection:{" "}
-                {selectedConnectionStatus.error ?? "Unable to list models"}
-              </p>
-            )}
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground block">AI Connection</label>
+                  <Select
+                    value={aiConnectionId}
+                    onValueChange={handleConnectionChange}
+                    disabled={isGenerating || enabledConnections.length === 0}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select connection">
+                        {selectedConnection?.description}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {enabledConnections.map((connection: LlmConfigResponseDto) => (
+                        <SelectItem key={connection.id} value={connection.id}>
+                          {connection.description}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {enabledConnections.length === 0 && (
+                    <p className="text-destructive text-xs">
+                      No AI connections configured. Add one in Settings.
+                    </p>
+                  )}
+                </div>
 
-            {enabledConnections.length === 0 && (
-              <p className="text-muted-foreground text-xs">
-                No enabled AI connections. Add one in Settings - AI.
-              </p>
-            )}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground block">Model</label>
+                  <Select
+                    value={aiModel}
+                    onValueChange={(value) => setAiModel(value ?? "")}
+                    disabled={
+                      isGenerating ||
+                      !aiConnectionId ||
+                      selectedConnectionStatus?.ok !== true ||
+                      selectedConnectionModels.length === 0
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select model" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectedConnectionModels.map((modelName) => (
+                        <SelectItem key={modelName} value={modelName}>
+                          {modelName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {aiConnectionId && selectedConnectionStatus?.ok === false && (
+                    <p className="text-destructive text-xs">
+                      {selectedConnectionStatus.error ?? "Unable to list models"}
+                    </p>
+                  )}
+                </div>
+              </div>
 
-            <div className="flex justify-end pt-2">
-              <Button
-                onClick={handleGenerate}
-                disabled={!canGenerateSync}
-                size="lg"
-                className="gap-2 w-full sm:w-auto"
-              >
-                {isGenerating ? (
-                  <>
-                    <Spinner className="size-4" />
-                    {generationMode === "async" ? "Queueing..." : "Generating..."}
-                  </>
-                ) : (
-                  <>
-                    <SparklesIcon className="size-4" />
-                    Generate Tasks
-                  </>
-                )}
-              </Button>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground block">
+                    Generation Mode
+                  </label>
+                  <Select
+                    value={generationMode}
+                    onValueChange={(value) =>
+                      setGenerationMode((value ?? "async") as GenerationMode)
+                    }
+                    disabled={isGenerating}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="async">
+                        <div className="flex flex-col items-start">
+                          <span>Async (Recommended)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="sync">
+                        <div className="flex flex-col items-start">
+                          <span>Sync</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground block">
+                    Number of Tasks
+                  </label>
+                  <Select
+                    value={aiCount}
+                    onValueChange={(value) => setAiCount(value ?? "3")}
+                    disabled={isGenerating}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                        <SelectItem key={num} value={String(num)}>
+                          {num} {num === 1 ? "task" : "tasks"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <Button
+                  onClick={handleGenerate}
+                  disabled={!canGenerateSync}
+                  size="lg"
+                  className="flex-1 gap-2"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Spinner className="size-4" />
+                      {generationMode === "async" ? "Queueing..." : "Generating..."}
+                    </>
+                  ) : (
+                    <>
+                      <SparklesIcon className="size-4" />
+                      Generate {aiCount} {Number(aiCount) === 1 ? "Task" : "Tasks"}
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-5">
             {_activity.length === 0 ? (
-              <div className="text-muted-foreground rounded-xl border-2 border-dashed p-12 text-center">
-                <div className="max-w-md mx-auto space-y-3">
-                  <div className="text-4xl">📝</div>
-                  <h4 className="text-lg font-semibold font-heading text-foreground">
+              <div className="text-muted-foreground rounded-3xl border-2 border-dashed border-border p-16 text-center shadow-(--shadow-organic-sm)">
+                <div className="max-w-md mx-auto space-y-4">
+                  <div className="text-5xl">🌱</div>
+                  <h4 className="text-xl font-semibold font-heading text-foreground">
                     No tasks yet
                   </h4>
                   <p className="text-sm leading-relaxed">
@@ -827,11 +874,11 @@ export function TodoManager() {
                   return (
                     <div
                       key={`job-${job.id}`}
-                      className="rounded-xl border-2 border-dashed border-accent/40 bg-accent/5 p-6 space-y-3 animate-slide-up"
+                      className="rounded-2xl border-2 border-dashed border-[oklch(var(--terracotta)/0.3)] bg-[oklch(var(--terracotta)/0.06)] p-6 space-y-3 animate-slide-up shadow-(--shadow-organic-sm)"
                     >
                       <div className="flex flex-wrap items-center gap-3">
                         <div className="flex items-center gap-2">
-                          <SparklesIcon className="size-5 text-accent" />
+                          <SparklesIcon className="size-5 text-[oklch(var(--terracotta))]" />
                           <span className="text-base font-semibold font-heading">
                             AI Generation
                           </span>
@@ -879,14 +926,14 @@ export function TodoManager() {
                   updateCommentMutation.isPending ||
                   removeCommentMutation.isPending;
                 const draftComment = commentDrafts[todo.id] ?? "";
-                const draftCommentSource = commentSources[todo.id] ?? "manual";
+                const _draftCommentSource = commentSources[todo.id] ?? "manual";
 
                 return (
                   <Collapsible
                     key={`${todo.id}-${todo.isCompleted}`}
                     defaultOpen={!todo.isCompleted}
                   >
-                    <div className="rounded-xl border-2 bg-card p-6 space-y-4 transition-all hover:shadow-[var(--shadow-medium)] hover:border-foreground/20 animate-slide-up">
+                    <div className="rounded-2xl border-2 bg-card p-6 space-y-4 transition-all duration-(--timing-normal) ease-(--easing-smooth) hover:shadow-(--shadow-organic-md) hover:border-accent/30 animate-slide-up">
                       <div className="flex items-start gap-4">
                         <Checkbox
                           checked={todo.isCompleted}
@@ -1035,7 +1082,7 @@ export function TodoManager() {
                                     </p>
                                   </div>
 
-                                  <div className="space-y-4 rounded-lg border bg-muted/30 p-4">
+                                  <div className="space-y-4 rounded-2xl border bg-muted/30 p-5 mt-4">
                                     <div className="flex items-center justify-between">
                                       <p className="text-sm font-semibold">Comments</p>
                                       <span className="text-muted-foreground text-xs font-medium">
@@ -1059,7 +1106,7 @@ export function TodoManager() {
                                           return (
                                             <div
                                               key={comment.id}
-                                              className="rounded-lg border bg-background p-3 space-y-3"
+                                              className="rounded-xl border bg-background p-3 space-y-3 shadow-(--shadow-organic-sm)"
                                             >
                                               {isEditingComment ? (
                                                 <>
