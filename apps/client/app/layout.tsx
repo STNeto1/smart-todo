@@ -45,8 +45,8 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <QueryProvider>
           <AuthProvider>
-            <Toaster />
             <TooltipProvider>{children}</TooltipProvider>
+            <Toaster />
           </AuthProvider>
         </QueryProvider>
       </body>

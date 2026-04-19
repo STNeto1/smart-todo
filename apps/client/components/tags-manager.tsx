@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { CheckCircleIcon, PencilIcon, TagIcon, Trash2Icon, XCircleIcon } from "lucide-react";
+import { PencilIcon, TagIcon, Trash2Icon, XCircleIcon } from "lucide-react";
+import { toast } from "sonner";
 
 const MAX_TAG_LENGTH = 50;
 
@@ -55,8 +56,6 @@ export function TagsManager() {
   const [newTagName, setNewTagName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
   const invalidateTags = async () => {
     await queryClient.invalidateQueries({
       queryKey: tagsControllerFindAllV1QueryKey(),
@@ -72,7 +71,6 @@ export function TagsManager() {
   const activeError = createMutation.error ?? updateMutation.error ?? removeMutation.error ?? null;
 
   const handleCreate = async () => {
-    setSuccessMessage(null);
     if (!canCreate) {
       return;
     }
@@ -84,14 +82,13 @@ export function TagsManager() {
     });
 
     setNewTagName("");
-    setSuccessMessage(`Created tag \"${normalizedNewTag}\"`);
+    toast.success(`Created tag "${normalizedNewTag}"`);
     await invalidateTags();
   };
 
   const startEditing = (tag: TagResponseDto) => {
     setEditingId(tag.id);
     setEditingName(tag.name);
-    setSuccessMessage(null);
   };
 
   const cancelEditing = () => {
@@ -105,28 +102,26 @@ export function TagsManager() {
       return;
     }
 
-    setSuccessMessage(null);
     await updateMutation.mutateAsync({
       path: { id: tagId },
       body: { name: nextName },
     });
 
-    setSuccessMessage(`Updated tag to \"${nextName}\"`);
+    toast.success(`Updated tag to "${nextName}"`);
     cancelEditing();
     await invalidateTags();
   };
 
   const handleDelete = async (tag: TagResponseDto) => {
-    if (!confirm(`Delete tag \"${tag.name}\"?`)) {
+    if (!confirm(`Delete tag "${tag.name}"?`)) {
       return;
     }
 
-    setSuccessMessage(null);
     await removeMutation.mutateAsync({
       path: { id: tag.id },
     });
 
-    setSuccessMessage(`Deleted tag \"${tag.name}\"`);
+    toast.success(`Deleted tag "${tag.name}"`);
     if (editingId === tag.id) {
       cancelEditing();
     }
@@ -159,13 +154,6 @@ export function TagsManager() {
           <Alert variant="destructive">
             <XCircleIcon className="size-4" />
             <AlertDescription>{getErrorMessage(activeError)}</AlertDescription>
-          </Alert>
-        )}
-
-        {successMessage && (
-          <Alert>
-            <CheckCircleIcon className="size-4" />
-            <AlertDescription>{successMessage}</AlertDescription>
           </Alert>
         )}
 

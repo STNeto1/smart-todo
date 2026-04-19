@@ -47,15 +47,9 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  CheckCircleIcon,
-  ChevronDownIcon,
-  PencilIcon,
-  SparklesIcon,
-  Trash2Icon,
-  XCircleIcon,
-} from "lucide-react";
+import { ChevronDownIcon, PencilIcon, SparklesIcon, Trash2Icon, XCircleIcon } from "lucide-react";
 import { z } from "zod";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const MAX_TODO_TITLE_LENGTH = 200;
@@ -189,7 +183,6 @@ export function TodoManager() {
   } | null>(null);
   const [editingCommentContent, setEditingCommentContent] = useState("");
   const [editingCommentSource, setEditingCommentSource] = useState<GenerationSource>("manual");
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [manualErrorMessage, setManualErrorMessage] = useState<string | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiConnectionId, setAiConnectionId] = useState("");
@@ -241,7 +234,7 @@ export function TodoManager() {
         },
       });
 
-      setSuccessMessage(`Created todo \"${value.title}\"`);
+      toast.success(`Created todo "${value.title}"`);
       createForm.reset();
       await invalidateActivity();
     },
@@ -261,7 +254,6 @@ export function TodoManager() {
         return;
       }
 
-      setSuccessMessage(null);
       await updateMutation.mutateAsync({
         path: { id: editingId },
         body: {
@@ -271,7 +263,7 @@ export function TodoManager() {
         },
       });
 
-      setSuccessMessage(`Updated todo \"${value.title}\"`);
+      toast.success(`Updated todo "${value.title}"`);
       setEditingId(null);
       editForm.reset();
       await invalidateActivity();
@@ -329,7 +321,6 @@ export function TodoManager() {
       "tagIds",
       todo.tags.map((item) => item.id),
     );
-    setSuccessMessage(null);
     setManualErrorMessage(null);
   };
 
@@ -339,7 +330,6 @@ export function TodoManager() {
   };
 
   const handleToggleCompleted = async (todo: TodoResponseDto, checked: boolean) => {
-    setSuccessMessage(null);
     setManualErrorMessage(null);
     await updateMutation.mutateAsync({
       path: { id: todo.id },
@@ -348,21 +338,20 @@ export function TodoManager() {
       },
     });
 
-    setSuccessMessage(`Marked \"${todo.title}\" as ${checked ? "completed" : "in progress"}`);
+    toast.success(`Marked "${todo.title}" as ${checked ? "completed" : "in progress"}`);
     await invalidateActivity();
   };
 
   const handleDelete = async (todo: TodoResponseDto) => {
-    if (!confirm(`Delete todo \"${todo.title}\"?`)) {
+    if (!confirm(`Delete todo "${todo.title}"?`)) {
       return;
     }
 
-    setSuccessMessage(null);
     await removeMutation.mutateAsync({
       path: { id: todo.id },
     });
 
-    setSuccessMessage(`Deleted todo \"${todo.title}\"`);
+    toast.success(`Deleted todo "${todo.title}"`);
     if (editingId === todo.id) {
       cancelEditing();
     }
@@ -378,7 +367,6 @@ export function TodoManager() {
       return;
     }
 
-    setSuccessMessage(null);
     await createCommentMutation.mutateAsync({
       path: { id: todo.id },
       body: parsed.data,
@@ -392,7 +380,7 @@ export function TodoManager() {
       ...current,
       [todo.id]: "manual",
     }));
-    setSuccessMessage(`Added comment to "${todo.title}"`);
+    toast.success(`Added comment to "${todo.title}"`);
     await invalidateActivity();
   };
 
@@ -400,7 +388,6 @@ export function TodoManager() {
     setEditingComment({ todoId, commentId: comment.id });
     setEditingCommentContent(comment.content);
     setEditingCommentSource(comment.generationSource);
-    setSuccessMessage(null);
   };
 
   const cancelEditingComment = () => {
@@ -423,13 +410,12 @@ export function TodoManager() {
       return;
     }
 
-    setSuccessMessage(null);
     await updateCommentMutation.mutateAsync({
       path: { id: todo.id, commentId: editingComment.commentId },
       body: parsed.data,
     });
 
-    setSuccessMessage(`Updated comment on "${todo.title}"`);
+    toast.success(`Updated comment on "${todo.title}"`);
     cancelEditingComment();
     await invalidateActivity();
   };
@@ -442,7 +428,6 @@ export function TodoManager() {
       return;
     }
 
-    setSuccessMessage(null);
     await removeCommentMutation.mutateAsync({
       path: { id: todo.id, commentId: comment.id },
     });
@@ -450,7 +435,7 @@ export function TodoManager() {
     if (editingComment?.commentId === comment.id) {
       cancelEditingComment();
     }
-    setSuccessMessage(`Deleted comment from "${todo.title}"`);
+    toast.success(`Deleted comment from "${todo.title}"`);
     await invalidateActivity();
   };
 
@@ -467,7 +452,6 @@ export function TodoManager() {
       return;
     }
 
-    setSuccessMessage(null);
     const response = (await generateSyncMutation.mutateAsync({
       body: {
         prompt: normalizedPrompt,
@@ -477,7 +461,7 @@ export function TodoManager() {
       },
     })) as GenerateTodosSyncResponseDto;
 
-    setSuccessMessage(`Generated ${response.todos.length} todo(s) with ${response.model}`);
+    toast.success(`Generated ${response.todos.length} todo(s) with ${response.model}`);
     setAiPrompt("");
     await Promise.all([invalidateActivity(), invalidateTags()]);
   };
@@ -490,7 +474,6 @@ export function TodoManager() {
       return;
     }
 
-    setSuccessMessage(null);
     setManualErrorMessage(null);
 
     try {
@@ -503,7 +486,7 @@ export function TodoManager() {
         },
       });
 
-      setSuccessMessage(`Queued generation job #${queuedJob.jobId}`);
+      toast.success(`Queued generation job #${queuedJob.jobId}`);
       setAiPrompt("");
       await invalidateActivity();
     } catch (error) {
@@ -574,13 +557,6 @@ export function TodoManager() {
             <Alert variant="destructive">
               <XCircleIcon className="size-4" />
               <AlertDescription>{activeErrorMessage}</AlertDescription>
-            </Alert>
-          )}
-
-          {successMessage && (
-            <Alert>
-              <CheckCircleIcon className="size-4" />
-              <AlertDescription>{successMessage}</AlertDescription>
             </Alert>
           )}
 
@@ -738,9 +714,7 @@ export function TodoManager() {
                     onValueChange={handleConnectionChange}
                     disabled={isGenerating || enabledConnections.length === 0}
                   >
-                    <SelectTrigger
-                      className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}
-                    >
+                    <SelectTrigger className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}>
                       <SelectValue placeholder="Select connection">
                         {`${selectedConnection?.description ?? "Select connection"} - ${selectedConnection?.provider === "openai" ? "OpenAI" : "Anthropic"}`}
                       </SelectValue>
@@ -773,9 +747,7 @@ export function TodoManager() {
                       selectedConnectionModels.length === 0
                     }
                   >
-                    <SelectTrigger
-                      className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}
-                    >
+                    <SelectTrigger className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}>
                       <SelectValue placeholder="Select model">
                         {aiModel && (
                           <span className="flex min-w-0 items-center gap-2">
@@ -810,15 +782,15 @@ export function TodoManager() {
                 </div>
 
                 <div className="min-w-0 w-full space-y-3 md:flex-1">
-                  <label className="text-sm font-medium text-foreground block">Number of Tasks</label>
+                  <label className="text-sm font-medium text-foreground block">
+                    Number of Tasks
+                  </label>
                   <Select
                     value={aiCount}
                     onValueChange={(value) => setAiCount(value ?? "3")}
                     disabled={isGenerating}
                   >
-                    <SelectTrigger
-                      className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}
-                    >
+                    <SelectTrigger className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1076,9 +1048,7 @@ export function TodoManager() {
                                     {todo.title}
                                   </p>
                                   <Badge
-                                    variant={
-                                      todo.generationSource === "ai" ? "default" : "outline"
-                                    }
+                                    variant={todo.generationSource === "ai" ? "default" : "outline"}
                                   >
                                     {todo.generationSource === "ai" && (
                                       <SparklesIcon className="size-3" />
