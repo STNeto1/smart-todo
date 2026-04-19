@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { useState, ReactNode } from "react";
+import { toast } from "sonner";
 
 interface QueryProviderProps {
   children: ReactNode;
@@ -19,8 +20,7 @@ export function QueryProvider({ children }: QueryProviderProps) {
           },
           mutations: {
             onError: (error) => {
-              // Global error handler for mutations
-              console.error("Mutation error:", error);
+              toast.error(error.message ?? "An error occurred");
             },
           },
         },

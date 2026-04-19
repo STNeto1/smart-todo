@@ -275,6 +275,39 @@ export class TodosService {
     };
   }
 
+  private assertNotInjectedTodoGenerationFailure(): void {
+    if (process.env.NODE_ENV === "production") {
+      return;
+    }
+
+    const alwaysRaw = process.env.DEBUG_TODO_GENERATION_FAIL_ALWAYS?.trim().toLowerCase();
+    const failAlways =
+      alwaysRaw === "1" || alwaysRaw === "true" || alwaysRaw === "yes";
+
+    if (failAlways) {
+      throw new BadRequestException(
+        "Simulated todo generation failure (DEBUG_TODO_GENERATION_FAIL_ALWAYS)",
+      );
+    }
+
+    const probRaw = process.env.DEBUG_TODO_GENERATION_FAIL_PROBABILITY?.trim();
+    if (!probRaw) {
+      return;
+    }
+
+    const probability = Number.parseFloat(probRaw);
+    if (!Number.isFinite(probability) || probability <= 0) {
+      return;
+    }
+
+    const p = Math.min(1, Math.max(0, probability));
+    if (Math.random() < p) {
+      throw new BadRequestException(
+        "Simulated todo generation failure (DEBUG_TODO_GENERATION_FAIL_PROBABILITY)",
+      );
+    }
+  }
+
   private async generateStructuredTodosPayload(
     languageModel: Parameters<typeof generateText>[0]["model"],
     systemPrompt: string,
@@ -609,6 +642,8 @@ export class TodosService {
     }
 
     const languageModel = modelProvider(model);
+
+    this.assertNotInjectedTodoGenerationFailure();
 
     let generatedPayload: GeneratedTodosPayload;
 

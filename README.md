@@ -54,6 +54,17 @@ Na primeira execução, o contentor da API executa **migrations** Drizzle antes 
 
    Isto corre os scripts `dev` de todos os pacotes do workspace (API e cliente em paralelo).
 
+### Examplos: falhas simuladas na geração de tarefas
+
+Para testar os fluxos de erro (geração **síncrona** e **assíncrona** via worker), pode definir no ambiente da API (por exemplo em `apps/api/.env` ou na raiz):
+
+| Variável | Efeito |
+|----------|--------|
+| `DEBUG_TODO_GENERATION_FAIL_ALWAYS` | Se `1`, `true` ou `yes`, falha sempre antes da chamada ao LLM (mensagem `BadRequest` simulada). |
+| `DEBUG_TODO_GENERATION_FAIL_PROBABILITY` | Probabilidade entre `0` e `1` (ex.: `0.1` para ~10% por pedido), ignorada se o modo *always* estiver ativo. |
+
+Estas variáveis **são ignoradas quando `NODE_ENV=production`**. Com *always*, o generate síncrono mostra erro na UI; o generate assíncrono aceita o job e o trabalhador marca o job como falhado. Ver também comentários em [.env.example](.env.example).
+
 ## Como o projeto responde ao desafio (checklist)
 
 ### Backend (NestJS + TypeScript)
