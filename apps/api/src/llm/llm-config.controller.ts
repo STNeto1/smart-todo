@@ -61,7 +61,10 @@ export class LLMConfigController {
   }
 
   @Get("active-models")
-  @ApiOperation({ summary: "Get available models for all enabled connections" })
+  @ApiOperation({
+    summary:
+      "Get supported models for all enabled connections (curated allowlist intersected with models for the API key)",
+  })
   @ApiResponse({
     status: HttpStatus.OK,
     description: "Returns model availability for each enabled connection",
@@ -73,16 +76,19 @@ export class LLMConfigController {
   }
 
   @Get(":id/models")
-  @ApiOperation({ summary: "Get available models for one connection" })
+  @ApiOperation({
+    summary:
+      "Get supported models for one connection (curated allowlist intersected with models for the API key)",
+  })
   @ApiResponse({
     status: HttpStatus.OK,
-    description: "Returns available models for the selected connection",
+    description: "Returns supported models for the selected connection",
     type: String,
     isArray: true,
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
-    description: "Connection is disabled or no models are available",
+    description: "Connection is disabled or no supported models are available",
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,

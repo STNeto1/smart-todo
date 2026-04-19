@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+import { toast } from "sonner";
 import { SettingsLayout } from "@/components/settings-layout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -31,21 +34,28 @@ import {
   llmConfigControllerListConfigsV1QueryKey,
   llmConfigControllerUpdateConfigV1Mutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { CreateLlmConfigDto, LlmConfigResponseDto, UpdateLlmConfigDto } from "@/api/types.gen";
+import type { CreateLlmConfigDto, LlmConfigResponseDto } from "@/api/types.gen";
 
 type Provider = CreateLlmConfigDto["provider"];
 
-type CreateFormState = {
-  provider: Provider;
-  description: string;
-  apiKey: string;
-  isEnabled: boolean;
-};
+const createConnectionFormSchema = z.object({
+  provider: z.enum(["openai", "anthropic"]),
+  description: z
+    .string()
+    .refine((val) => val.trim().length > 0, { message: "Description is required." }),
+  apiKey: z.string().refine((val) => val.trim().length > 0, { message: "API key is required." }),
+  isEnabled: z.boolean(),
+});
 
-type EditFormState = {
-  description: string;
-  isEnabled: boolean;
-};
+const editConnectionFormSchema = z.object({
+  description: z
+    .string()
+    .refine((val) => val.trim().length > 0, { message: "Description is required." }),
+  isEnabled: z.boolean(),
+});
+
+type CreateConnectionFormValues = z.infer<typeof createConnectionFormSchema>;
+type EditConnectionFormValues = z.infer<typeof editConnectionFormSchema>;
 
 function getErrorMessage(error: unknown) {
   if (error instanceof Error && error.message) {
@@ -59,21 +69,91 @@ export default function AISettingsPage() {
   const { data: configs = [], isLoading } = useQuery(llmConfigControllerListConfigsV1Options());
   const createMutation = useMutation(llmConfigControllerCreateConfigV1Mutation());
   const updateMutation = useMutation(llmConfigControllerUpdateConfigV1Mutation());
-  const deleteMutation = useMutation(llmConfigControllerDeleteConfigV1Mutation());
 
-  const [createForm, setCreateForm] = useState<CreateFormState>({
-    provider: "openai",
-    description: "",
-    apiKey: "",
-    isEnabled: true,
-  });
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<EditFormState>({
-    description: "",
-    isEnabled: true,
+  const editingIdRef = useRef(editingId);
+  editingIdRef.current = editingId;
+
+  const invalidateList = async () => {
+    await queryClient.invalidateQueries({ queryKey: llmConfigControllerListConfigsV1QueryKey() });
+  };
+
+  const addConnectionForm = useForm({
+    defaultValues: {
+      provider: "openai",
+      description: "",
+      apiKey: "",
+      isEnabled: true,
+    } as CreateConnectionFormValues,
+    validators: {
+      onSubmit: createConnectionFormSchema,
+    },
+    onSubmit: async ({ value }) => {
+      try {
+        await createMutation.mutateAsync({
+          body: {
+            provider: value.provider,
+            description: value.description.trim(),
+            apiKey: value.apiKey.trim(),
+            isEnabled: value.isEnabled,
+          },
+        });
+        await invalidateList();
+        addConnectionForm.reset();
+        toast.success("Connection added.");
+      } catch (mutationError) {
+        toast.error(getErrorMessage(mutationError));
+      }
+    },
   });
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+
+  const editConnectionForm = useForm({
+    defaultValues: {
+      description: "",
+      isEnabled: true,
+    } as EditConnectionFormValues,
+    validators: {
+      onSubmit: editConnectionFormSchema,
+    },
+    onSubmit: async ({ value }) => {
+      const configId = editingId;
+      if (!configId) {
+        return;
+      }
+
+      try {
+        await updateMutation.mutateAsync({
+          path: { id: configId },
+          body: {
+            description: value.description.trim(),
+            isEnabled: value.isEnabled,
+          },
+        });
+        await invalidateList();
+        setEditingId(null);
+        editConnectionForm.reset();
+        toast.success("Connection updated.");
+      } catch (mutationError) {
+        toast.error(getErrorMessage(mutationError));
+      }
+    },
+  });
+
+  const deleteMutation = useMutation({
+    ...llmConfigControllerDeleteConfigV1Mutation(),
+    onSuccess: async (_data, variables) => {
+      await invalidateList();
+      const deletedId = variables.path.id;
+      if (editingIdRef.current === deletedId) {
+        editConnectionForm.reset();
+      }
+      setEditingId((prev) => (prev === deletedId ? null : prev));
+      toast.success("Connection deleted.");
+    },
+    onError: (mutationError) => {
+      toast.error(getErrorMessage(mutationError));
+    },
+  });
 
   const deletingId = useMemo(() => {
     const path = deleteMutation.variables?.path;
@@ -82,110 +162,15 @@ export default function AISettingsPage() {
       : null;
   }, [deleteMutation.variables]);
 
-  const invalidateList = async () => {
-    await queryClient.invalidateQueries({ queryKey: llmConfigControllerListConfigsV1QueryKey() });
-  };
-
   const startEdit = (config: LlmConfigResponseDto) => {
     setEditingId(config.id);
-    setEditForm({
-      description: config.description,
-      isEnabled: config.isEnabled,
-    });
-    setMessage(null);
-    setError(null);
+    editConnectionForm.setFieldValue("description", config.description);
+    editConnectionForm.setFieldValue("isEnabled", config.isEnabled);
   };
 
   const cancelEdit = () => {
     setEditingId(null);
-    setEditForm({
-      description: "",
-      isEnabled: true,
-    });
-  };
-
-  const handleCreate = async () => {
-    const description = createForm.description.trim();
-    const apiKey = createForm.apiKey.trim();
-
-    if (!description) {
-      setError("Description is required.");
-      return;
-    }
-
-    if (!apiKey) {
-      setError("API key is required.");
-      return;
-    }
-
-    setError(null);
-    setMessage(null);
-
-    try {
-      await createMutation.mutateAsync({
-        body: {
-          provider: createForm.provider,
-          description,
-          apiKey,
-          isEnabled: createForm.isEnabled,
-        },
-      });
-      await invalidateList();
-      setCreateForm({
-        provider: "openai",
-        description: "",
-        apiKey: "",
-        isEnabled: true,
-      });
-      setMessage("Connection added.");
-    } catch (mutationError) {
-      setError(getErrorMessage(mutationError));
-    }
-  };
-
-  const handleUpdate = async (configId: string) => {
-    const description = editForm.description.trim();
-
-    if (!description) {
-      setError("Description is required.");
-      return;
-    }
-
-    setError(null);
-    setMessage(null);
-
-    const body: UpdateLlmConfigDto = {
-      description,
-      isEnabled: editForm.isEnabled,
-    };
-
-    try {
-      await updateMutation.mutateAsync({
-        path: { id: configId },
-        body,
-      });
-      await invalidateList();
-      setEditingId(null);
-      setMessage("Connection updated.");
-    } catch (mutationError) {
-      setError(getErrorMessage(mutationError));
-    }
-  };
-
-  const handleDelete = async (configId: string) => {
-    setError(null);
-    setMessage(null);
-
-    try {
-      await deleteMutation.mutateAsync({ path: { id: configId } });
-      await invalidateList();
-      if (editingId === configId) {
-        setEditingId(null);
-      }
-      setMessage("Connection deleted.");
-    } catch (mutationError) {
-      setError(getErrorMessage(mutationError));
-    }
+    editConnectionForm.reset();
   };
 
   return (
@@ -196,76 +181,108 @@ export default function AISettingsPage() {
           <p className="text-muted-foreground">Manage multiple AI provider connections.</p>
         </div>
 
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {message && (
-          <Alert>
-            <AlertDescription>{message}</AlertDescription>
-          </Alert>
-        )}
-
         <div className="rounded-md border p-4">
           <h2 className="mb-4 text-sm font-semibold">Add connection</h2>
-          <div className="grid gap-3 md:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(220px,1.5fr)_auto_auto] md:items-end">
-            <Input
-              value={createForm.description}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, description: e.target.value }))}
-              placeholder="Description"
-              aria-label="Description"
-              disabled={createMutation.isPending}
-            />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              addConnectionForm.handleSubmit();
+            }}
+          >
+            <div className="grid gap-3 md:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(220px,1.5fr)_auto_auto] md:items-center">
+              <addConnectionForm.Field name="description">
+                {(field) => {
+                  const showError = field.state.meta.errors.length > 0;
+                  return (
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <Input
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        placeholder="Description"
+                        aria-label="Description"
+                        disabled={createMutation.isPending}
+                      />
+                      {showError && <FieldError errors={field.state.meta.errors} />}
+                    </div>
+                  );
+                }}
+              </addConnectionForm.Field>
 
-            <Select
-              value={createForm.provider}
-              onValueChange={(value) =>
-                setCreateForm((prev) => ({ ...prev, provider: value as Provider }))
-              }
-              disabled={createMutation.isPending}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Provider" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="openai">OpenAI</SelectItem>
-                <SelectItem value="anthropic">Anthropic</SelectItem>
-              </SelectContent>
-            </Select>
+              <addConnectionForm.Field name="provider">
+                {(field) => (
+                  <Select
+                    value={field.state.value}
+                    onValueChange={(value) => field.handleChange(value as Provider)}
+                    disabled={createMutation.isPending}
+                  >
+                    <SelectTrigger className="h-10!">
+                      <SelectValue placeholder="Provider" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="openai">OpenAI</SelectItem>
+                      <SelectItem value="anthropic">Anthropic</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              </addConnectionForm.Field>
 
-            <Input
-              type="password"
-              value={createForm.apiKey}
-              onChange={(e) => setCreateForm((prev) => ({ ...prev, apiKey: e.target.value }))}
-              placeholder="API key"
-              aria-label="API key"
-              disabled={createMutation.isPending}
-            />
+              <addConnectionForm.Field name="apiKey">
+                {(field) => {
+                  const showError = field.state.meta.errors.length > 0;
+                  return (
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <Input
+                        type="password"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        placeholder="API key"
+                        aria-label="API key"
+                        disabled={createMutation.isPending}
+                      />
+                      {showError && <FieldError errors={field.state.meta.errors} />}
+                    </div>
+                  );
+                }}
+              </addConnectionForm.Field>
 
-            <div className="flex items-center gap-2">
-              <Switch
-                checked={createForm.isEnabled}
-                onCheckedChange={(checked) =>
-                  setCreateForm((prev) => ({ ...prev, isEnabled: checked }))
-                }
-                disabled={createMutation.isPending}
-              />
-              <span className="text-sm">Enabled</span>
+              <addConnectionForm.Field name="isEnabled">
+                {(field) => (
+                  <div className="flex h-10 items-center gap-2">
+                    <Switch
+                      checked={field.state.value}
+                      onCheckedChange={(checked) => field.handleChange(checked)}
+                      disabled={createMutation.isPending}
+                    />
+                    <span className="text-sm">Enabled</span>
+                  </div>
+                )}
+              </addConnectionForm.Field>
+
+              <addConnectionForm.Subscribe
+                selector={(state) => [state.canSubmit, state.isSubmitting]}
+              >
+                {([canSubmit, isSubmitting]) => (
+                  <Button
+                    type="submit"
+                    className="h-10! shrink-0"
+                    disabled={!canSubmit || isSubmitting || createMutation.isPending}
+                  >
+                    {createMutation.isPending || isSubmitting ? (
+                      <>
+                        <Spinner className="mr-2 size-4" />
+                        Saving
+                      </>
+                    ) : (
+                      "Add"
+                    )}
+                  </Button>
+                )}
+              </addConnectionForm.Subscribe>
             </div>
-
-            <Button type="button" onClick={handleCreate} disabled={createMutation.isPending}>
-              {createMutation.isPending ? (
-                <>
-                  <Spinner className="mr-2 size-4" />
-                  Saving
-                </>
-              ) : (
-                "Add"
-              )}
-            </Button>
-          </div>
+          </form>
         </div>
 
         <div className="rounded-md border">
@@ -301,13 +318,22 @@ export default function AISettingsPage() {
                     <TableRow key={config.id}>
                       <TableCell>
                         {isEditing ? (
-                          <Input
-                            value={editForm.description}
-                            onChange={(e) =>
-                              setEditForm((prev) => ({ ...prev, description: e.target.value }))
-                            }
-                            disabled={updateMutation.isPending}
-                          />
+                          <editConnectionForm.Field name="description">
+                            {(field) => {
+                              const showError = field.state.meta.errors.length > 0;
+                              return (
+                                <div className="flex min-w-0 flex-col gap-1">
+                                  <Input
+                                    value={field.state.value}
+                                    onBlur={field.handleBlur}
+                                    onChange={(e) => field.handleChange(e.target.value)}
+                                    disabled={updateMutation.isPending}
+                                  />
+                                  {showError && <FieldError errors={field.state.meta.errors} />}
+                                </div>
+                              );
+                            }}
+                          </editConnectionForm.Field>
                         ) : (
                           config.description
                         )}
@@ -319,16 +345,18 @@ export default function AISettingsPage() {
 
                       <TableCell>
                         {isEditing ? (
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={editForm.isEnabled}
-                              onCheckedChange={(checked) =>
-                                setEditForm((prev) => ({ ...prev, isEnabled: checked }))
-                              }
-                              disabled={updateMutation.isPending}
-                            />
-                            <span className="text-sm">{editForm.isEnabled ? "Yes" : "No"}</span>
-                          </div>
+                          <editConnectionForm.Field name="isEnabled">
+                            {(field) => (
+                              <div className="flex items-center gap-2">
+                                <Switch
+                                  checked={field.state.value}
+                                  onCheckedChange={(checked) => field.handleChange(checked)}
+                                  disabled={updateMutation.isPending}
+                                />
+                                <span className="text-sm">{field.state.value ? "Yes" : "No"}</span>
+                              </div>
+                            )}
+                          </editConnectionForm.Field>
                         ) : (
                           <span>{config.isEnabled ? "Yes" : "No"}</span>
                         )}
@@ -339,14 +367,20 @@ export default function AISettingsPage() {
                       <TableCell className="text-right">
                         {isEditing ? (
                           <div className="flex justify-end gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => handleUpdate(config.id)}
-                              disabled={updateMutation.isPending}
+                            <editConnectionForm.Subscribe
+                              selector={(state) => [state.canSubmit, state.isSubmitting]}
                             >
-                              {updateMutation.isPending ? "Saving..." : "Save"}
-                            </Button>
+                              {([canSubmit, isSubmitting]) => (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => editConnectionForm.handleSubmit()}
+                                  disabled={!canSubmit || isSubmitting || updateMutation.isPending}
+                                >
+                                  {updateMutation.isPending || isSubmitting ? "Saving..." : "Save"}
+                                </Button>
+                              )}
+                            </editConnectionForm.Subscribe>
                             <Button
                               type="button"
                               size="sm"
@@ -372,7 +406,7 @@ export default function AISettingsPage() {
                               size="sm"
                               variant="destructive"
                               disabled={deleteMutation.isPending && deletingId === config.id}
-                              onClick={() => handleDelete(config.id)}
+                              onClick={() => deleteMutation.mutate({ path: { id: config.id } })}
                             >
                               {deleteMutation.isPending && deletingId === config.id
                                 ? "Deleting..."

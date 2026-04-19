@@ -6,12 +6,14 @@ export enum LLMProvider {
   ANTHROPIC = "anthropic",
 }
 
-export const OPENAI_MODELS = ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"] as const;
+export const OPENAI_MODELS = ["gpt-5.4", "gpt-5.4-nano", "gpt-5-codex", "gpt-5.1"] as const;
 
 export const ANTHROPIC_MODELS = [
-  "claude-3-5-sonnet-20241022",
-  "claude-3-opus-20240229",
-  "claude-3-haiku-20240307",
+  "claude-sonnet-4.6",
+  "claude-opus-4.6",
+  "claude-sonnet-4.5",
+  "claude-opus-4.5",
+  "claude-haiku-4.5",
 ] as const;
 
 export type OpenAIModel = (typeof OPENAI_MODELS)[number];

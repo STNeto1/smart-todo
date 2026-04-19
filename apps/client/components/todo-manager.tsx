@@ -664,11 +664,11 @@ export function TodoManager() {
             </div>
           </form>
 
-          <div className="rounded-3xl border-2 border-[oklch(var(--terracotta)/0.2)] bg-linear-to-br from-[oklch(var(--terracotta)/0.06)] via-[oklch(var(--terracotta)/0.02)] to-transparent relative overflow-hidden shadow-(--shadow-organic-sm)">
-            <div className="pointer-events-none absolute top-0 right-0 z-0 w-80 h-80 bg-[oklch(var(--terracotta)/0.08)] rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
+          <div className="rounded-3xl border-2 border-border bg-muted/30 transition-all duration-(--timing-normal) ease-(--easing-smooth) hover:border-accent/40 hover:shadow-(--shadow-organic-sm) relative overflow-hidden">
+            <div className="pointer-events-none absolute top-0 right-0 z-0 w-80 h-80 bg-[oklch(var(--terracotta)/0.06)] rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
             <div className="pointer-events-none absolute bottom-0 left-0 z-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
 
-            <div className="relative z-10 p-6 pb-5 border-b border-[oklch(var(--terracotta)/0.15)]">
+            <div className="relative z-10 p-6 pb-5 border-b border-border/50">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-3 mb-1">
@@ -806,7 +806,7 @@ export function TodoManager() {
 
               <div className="flex flex-col gap-3 pt-4 sm:flex-row">
                 <Button
-                  onClick={handleGenerateAsync}
+                  onClick={handleGenerateSync}
                   disabled={!canGenerateSync}
                   size="lg"
                   className="h-14 w-full gap-2 sm:basis-0 sm:grow-3"
@@ -819,28 +819,21 @@ export function TodoManager() {
                   ) : (
                     <>
                       <SparklesIcon className="size-4" />
-                      Generate {aiCount} {Number(aiCount) === 1 ? "Task" : "Tasks"}
+                      Generate {aiCount} {Number(aiCount) === 1 ? "Task" : "Tasks"} (Sync)
                     </>
                   )}
                 </Button>
                 <Button
-                  onClick={handleGenerateSync}
+                  onClick={handleGenerateAsync}
                   disabled={!canGenerateSync}
                   variant="outline"
                   size="lg"
                   className="h-14 w-full gap-2 sm:basis-0 sm:grow-2"
                 >
-                  {generateSyncMutation.isPending ? (
-                    <>
-                      <Spinner className="size-4" />
-                      Generating...
-                    </>
-                  ) : (
-                    <>
-                      <SparklesIcon className="size-4" />
-                      I'm Feeling Lucky
-                    </>
-                  )}
+                  <>
+                    <SparklesIcon className="size-4" />
+                    I'm Feeling Lucky (Async)
+                  </>
                 </Button>
               </div>
             </div>

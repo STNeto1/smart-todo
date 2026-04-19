@@ -6,8 +6,10 @@ import { llmConfig } from "../database/schema";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "../database/schema";
 import {
+  ANTHROPIC_MODELS,
   CreateLLMConfigDto,
   LLMActiveModelsItemDto,
+  OPENAI_MODELS,
   UpdateLLMConfigDto,
   LLMConfigResponseDto,
   LLMProvider,
@@ -50,6 +52,12 @@ export class LLMConfigService {
       .map((id) => id.trim());
 
     return [...new Set(modelIds)];
+  }
+
+  private filterToCuratedModels(provider: LLMProvider, providerModelIds: string[]): string[] {
+    const curated = provider === LLMProvider.OPENAI ? OPENAI_MODELS : ANTHROPIC_MODELS;
+    const available = new Set(providerModelIds);
+    return curated.filter((id) => available.has(id));
   }
 
   private async listProviderModels(provider: LLMProvider, apiKey: string): Promise<string[]> {
@@ -172,11 +180,15 @@ export class LLMConfigService {
 
   async listModelsForConnection(userId: string, configId: string): Promise<string[]> {
     const config = await this.getEnabledConfigOrThrow(userId, configId);
+    const provider = config.provider as LLMProvider;
     const decryptedApiKey = this.decryptApiKey(config.apiKey);
-    const models = await this.listProviderModels(config.provider as LLMProvider, decryptedApiKey);
+    const providerModels = await this.listProviderModels(provider, decryptedApiKey);
+    const models = this.filterToCuratedModels(provider, providerModels);
 
     if (models.length === 0) {
-      throw new BadRequestException("No models available for this connection");
+      throw new BadRequestException(
+        "No supported models match both our curated list and models available to your API key",
+      );
     }
 
     return models;
@@ -192,25 +204,25 @@ export class LLMConfigService {
     return Promise.all(
       enabledConfigs.map(async (config) => {
         try {
+          const provider = config.provider as LLMProvider;
           const decryptedApiKey = this.decryptApiKey(config.apiKey);
-          const models = await this.listProviderModels(
-            config.provider as LLMProvider,
-            decryptedApiKey,
-          );
+          const providerModels = await this.listProviderModels(provider, decryptedApiKey);
+          const models = this.filterToCuratedModels(provider, providerModels);
 
           if (models.length === 0) {
             return {
               connectionId: config.id,
-              provider: config.provider as LLMProvider,
+              provider,
               ok: false,
               models: [],
-              error: "No models available for this connection",
+              error:
+                "No supported models match both our curated list and models available to your API key",
             } satisfies LLMActiveModelsItemDto;
           }
 
           return {
             connectionId: config.id,
-            provider: config.provider as LLMProvider,
+            provider,
             ok: true,
             models,
           } satisfies LLMActiveModelsItemDto;
