@@ -55,6 +55,9 @@ import {
 } from "./todos-generation.utils";
 
 const INVALID_TAGS_FOR_USER_MSG = "One or more tags are invalid or do not belong to this user";
+const TODO_GENERATION_DEFAULT_TIMEOUT_MS = 20_000;
+const TODO_GENERATION_TIMEOUT_MIN_MS = 1_000;
+const TODO_GENERATION_TIMEOUT_REASON = "todo_generation_timeout";
 
 type TodosDbTransaction = SQLiteTransaction<
   "async",
@@ -71,6 +74,47 @@ export class TodosService {
     private readonly llmConfigService: LLMConfigService,
     private readonly todoGenerationJobService: TodoGenerationJobService,
   ) {}
+
+  private getTodoGenerationTimeoutMs(): number {
+    const parsed = Number.parseInt(process.env.LLM_REQUEST_TIMEOUT_MS ?? "", 10);
+    if (Number.isNaN(parsed) || parsed < TODO_GENERATION_TIMEOUT_MIN_MS) {
+      return TODO_GENERATION_DEFAULT_TIMEOUT_MS;
+    }
+    return parsed;
+  }
+
+  private isAbortLikeError(error: unknown): boolean {
+    if (error instanceof Error) {
+      const name = error.name.toLowerCase();
+      const message = error.message.toLowerCase();
+      return name.includes("abort") || message.includes("abort");
+    }
+    if (typeof error === "string") {
+      return error.toLowerCase().includes("abort");
+    }
+    return false;
+  }
+
+  private async runWithTodoGenerationTimeout<T>(
+    fn: (abortSignal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    const timeoutMs = this.getTodoGenerationTimeoutMs();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(TODO_GENERATION_TIMEOUT_REASON), timeoutMs);
+
+    try {
+      return await fn(controller.signal);
+    } catch (error) {
+      if (this.isAbortLikeError(error)) {
+        throw new BadRequestException(
+          `Failed to generate todos: LLM request timed out after ${timeoutMs}ms`,
+        );
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
   private buildUserScopedOptionalSubstringConditions(
     userId: string,
@@ -281,8 +325,7 @@ export class TodosService {
     }
 
     const alwaysRaw = process.env.DEBUG_TODO_GENERATION_FAIL_ALWAYS?.trim().toLowerCase();
-    const failAlways =
-      alwaysRaw === "1" || alwaysRaw === "true" || alwaysRaw === "yes";
+    const failAlways = alwaysRaw === "1" || alwaysRaw === "true" || alwaysRaw === "yes";
 
     if (failAlways) {
       throw new BadRequestException(
@@ -323,13 +366,16 @@ export class TodosService {
     } as const;
 
     try {
-      const { output } = await generateText({
-        ...shared,
-        output: Output.object({
-          schema: generatedTodosSchema,
+      const { output } = await this.runWithTodoGenerationTimeout((abortSignal) =>
+        generateText({
+          ...shared,
+          output: Output.object({
+            schema: generatedTodosSchema,
+          }),
+          prompt,
+          abortSignal,
         }),
-        prompt,
-      });
+      );
       return output;
     } catch (error) {
       if (!isStructuredJsonSchemaUnsupportedError(error)) {
@@ -337,10 +383,13 @@ export class TodosService {
       }
 
       const jsonPrompt = `${prompt}\n\nRespond with ONLY one JSON object (no markdown, no prose) with this exact shape: {"tags": string[], "todos": [{"title": string, "tagNames": string[], "comments": string[]}]}.`;
-      const { text } = await generateText({
-        ...shared,
-        prompt: jsonPrompt,
-      });
+      const { text } = await this.runWithTodoGenerationTimeout((abortSignal) =>
+        generateText({
+          ...shared,
+          prompt: jsonPrompt,
+          abortSignal,
+        }),
+      );
 
       let parsed: unknown;
       try {

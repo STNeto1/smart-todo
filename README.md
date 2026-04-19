@@ -38,7 +38,7 @@ Na primeira execução, o contentor da API executa **migrations** Drizzle antes 
 
 1. `pnpm install` na raiz.
 
-2. Configure variáveis em `apps/api/.env` (veja [apps/api/.env.example](apps/api/.env.example)): `DATABASE_URL`, segredos de auth, `LLM_ENCRYPTION_KEY`, etc.
+2. Configure variáveis em `apps/api/.env` (veja [apps/api/.env.example](apps/api/.env.example)): `DATABASE_URL`, segredos de auth, `LLM_ENCRYPTION_KEY`, `LLM_REQUEST_TIMEOUT_MS`, etc.
 
 3. Inicie o Redis (pode usar só o serviço existente):
 
@@ -73,6 +73,7 @@ Estas variáveis **são ignoradas quando `NODE_ENV=production`**. Com *always*, 
 - **SQLite** com Drizzle ORM e LibSQL; modelo de tarefa inclui `id`, `title`, `isCompleted`, `createdAt` e origem da geração (`generationSource`: manual vs. IA) — ver [apps/api/src/database/schema.ts](apps/api/src/database/schema.ts).
 - **IA**: endpoints para objetivos em texto; integração com fornecedores via SDKs configuráveis; respostas estruturadas e persistência das tarefas geradas. **Chaves de API de fornecedores** são guardadas de forma cifrada (nunca em código); a chave mestra é `LLM_ENCRYPTION_KEY` no ambiente.
 - **Resiliência**: tratamento de erros em fluxos de geração (timeouts, payloads inválidos, falhas de rede) na camada de serviço/fila.
+- **Timeout explícito de LLM**: `LLM_REQUEST_TIMEOUT_MS` (default `20000`) limita chamadas ao provedor e retorna erro claro quando o tempo expira.
 - **Documentação HTTP**: **Swagger** em `/api/docs` (configuração em [apps/api/src/main.ts](apps/api/src/main.ts)).
 - **Testes unitários** (exemplos): [apps/api/src/todos/todos.service.spec.ts](apps/api/src/todos/todos.service.spec.ts), [apps/api/src/todos/todos-generation.utils.spec.ts](apps/api/src/todos/todos-generation.utils.spec.ts), [apps/api/src/tags/tags.service.spec.ts](apps/api/src/tags/tags.service.spec.ts), entre outros `*.spec.ts`.
 

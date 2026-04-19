@@ -12,6 +12,7 @@ export const envValidationSchema = Joi.object({
   QUEUE_BACKOFF_MS: Joi.number().integer().min(1).default(2000),
   QUEUE_REMOVE_ON_COMPLETE: Joi.number().integer().min(1).default(100),
   QUEUE_REMOVE_ON_FAIL: Joi.number().integer().min(1).default(200),
+  LLM_REQUEST_TIMEOUT_MS: Joi.number().integer().min(1000).default(20000),
   DATABASE_URL: Joi.string().required(),
   BETTER_AUTH_SECRET: Joi.string().min(32).required(),
   BETTER_AUTH_URL: Joi.string().uri().required(),

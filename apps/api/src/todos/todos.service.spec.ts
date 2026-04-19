@@ -189,6 +189,18 @@ describe("TodosService", () => {
       });
     });
 
+    it("maps aborted generation requests to timeout error", async () => {
+      const abortError = new Error("The operation was aborted");
+      abortError.name = "AbortError";
+      mockedGenerateText.mockRejectedValue(abortError);
+
+      await expect(service.generateAndPersistTodos(userId, baseDto)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          message: "Failed to generate todos: LLM request timed out after 20000ms",
+        }),
+      });
+    });
+
     it("throws Unsupported LLM provider for unknown provider", async () => {
       llmConfigServiceMock.getEnabledConfigOrThrow.mockResolvedValue({
         id: connectionId,
