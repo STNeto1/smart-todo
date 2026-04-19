@@ -16,6 +16,17 @@ import { CreateTagDto, TagResponseDto, UpdateTagDto } from "./dto/tag.dto";
 export class TagsService {
   constructor(@Inject(DrizzleAsyncProvider) private db: LibSQLDatabase<typeof schema>) {}
 
+  private static isUniqueTagNameConstraintError(error: unknown): boolean {
+    if (error === null || typeof error !== "object") {
+      return false;
+    }
+    const code = "code" in error ? String((error as { code?: unknown }).code) : "";
+    if (code.includes("SQLITE_CONSTRAINT") || code === "SQLITE_CONSTRAINT_UNIQUE") {
+      return true;
+    }
+    return error instanceof Error && error.message.includes("UNIQUE constraint failed");
+  }
+
   private toResponseDto(record: typeof tag.$inferSelect): TagResponseDto {
     return {
       id: record.id,
@@ -68,13 +79,20 @@ export class TagsService {
     const id = crypto.randomUUID();
     const now = new Date();
 
-    await this.db.insert(tag).values({
-      id,
-      userId,
-      name,
-      createdAt: now,
-      updatedAt: now,
-    });
+    try {
+      await this.db.insert(tag).values({
+        id,
+        userId,
+        name,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (error) {
+      if (TagsService.isUniqueTagNameConstraintError(error)) {
+        throw new ConflictException("Tag with this name already exists");
+      }
+      throw error;
+    }
 
     return {
       id,

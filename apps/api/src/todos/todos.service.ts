@@ -1,10 +1,12 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
+import type { ResultSet } from "@libsql/client";
 import { generateText, Output, stepCountIs, tool } from "ai";
 import { and, asc, desc, eq, inArray, like, type SQL } from "drizzle-orm";
+import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { LibSQLDatabase } from "drizzle-orm/libsql";
-import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import type { SQLiteColumn, SQLiteTransaction } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import { DrizzleAsyncProvider } from "../database/drizzle.provider";
 import { tag, todo, todoComment, todoTag } from "../database/schema";
@@ -54,6 +56,14 @@ import {
 
 const INVALID_TAGS_FOR_USER_MSG = "One or more tags are invalid or do not belong to this user";
 
+type TodosDbTransaction = SQLiteTransaction<
+  "async",
+  ResultSet,
+  typeof schema,
+  ExtractTablesWithRelations<typeof schema>
+>;
+type TodosDbExecutor = LibSQLDatabase<typeof schema> | TodosDbTransaction;
+
 @Injectable()
 export class TodosService {
   constructor(
@@ -75,7 +85,8 @@ export class TodosService {
     return conditions;
   }
 
-  private async resolveTagsByName(
+  private async resolveTagsByNameInTx(
+    tx: TodosDbExecutor,
     userId: string,
     tagNames: string[],
   ): Promise<TodoTagResponseDto[]> {
@@ -84,14 +95,14 @@ export class TodosService {
     }
 
     const uniqueNames = [...new Set(tagNames.map((name) => requireTagNameTrimmed(name)))];
+    const now = new Date();
 
-    const existing = await this.db
+    const existing = await tx
       .select({ id: tag.id, name: tag.name })
       .from(tag)
       .where(and(eq(tag.userId, userId), inArray(tag.name, uniqueNames)));
 
     const existingByName = new Map(existing.map((item) => [item.name, item]));
-    const now = new Date();
 
     for (const name of uniqueNames) {
       if (existingByName.has(name)) {
@@ -99,19 +110,26 @@ export class TodosService {
       }
 
       const id = crypto.randomUUID();
-      await this.db.insert(tag).values({
-        id,
-        userId,
-        name,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      existingByName.set(name, { id, name });
+      await tx
+        .insert(tag)
+        .values({
+          id,
+          userId,
+          name,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing({ target: [tag.userId, tag.name] });
     }
 
+    const resolved = await tx
+      .select({ id: tag.id, name: tag.name })
+      .from(tag)
+      .where(and(eq(tag.userId, userId), inArray(tag.name, uniqueNames)));
+
+    const byName = new Map(resolved.map((row) => [row.name, row]));
     return uniqueNames
-      .map((name) => existingByName.get(name))
+      .map((name) => byName.get(name))
       .filter((item): item is TodoTagResponseDto => Boolean(item));
   }
 
@@ -312,6 +330,7 @@ export class TodosService {
   }
 
   private async validateAndResolveTags(
+    dbOrTx: TodosDbExecutor,
     userId: string,
     tagIds: string[],
   ): Promise<TodoTagResponseDto[]> {
@@ -319,7 +338,7 @@ export class TodosService {
       return [];
     }
 
-    const found = await this.db
+    const found = await dbOrTx
       .select({ id: tag.id, name: tag.name })
       .from(tag)
       .where(and(eq(tag.userId, userId), inArray(tag.id, tagIds)));
@@ -491,11 +510,14 @@ export class TodosService {
     const title = requireNonEmptyTrimmed(dto.title, "Todo title cannot be empty");
     const generationSource = dto.generationSource ?? TodoGenerationSource.MANUAL;
     const tagIds = assertUniqueTrimmedTagIds(dto.tagIds ?? []);
-    const resolvedTags = await this.validateAndResolveTags(userId, tagIds);
     const id = crypto.randomUUID();
     const now = new Date();
 
+    let resolvedTags: TodoTagResponseDto[] = [];
+
     await this.db.transaction(async (tx) => {
+      resolvedTags = await this.validateAndResolveTags(tx, userId, tagIds);
+
       await tx.insert(todo).values({
         id,
         userId,
@@ -608,11 +630,14 @@ export class TodosService {
 
     const tagPool = ensureTagPool(generatedPayload.tags, prompt, count);
     const normalizedTodos = normalizeGeneratedTodos(generatedPayload, prompt, count, tagPool);
-    const resolvedTags = await this.resolveTagsByName(userId, tagPool);
-    const tagsByName = new Map(resolvedTags.map((resolvedTag) => [resolvedTag.name, resolvedTag]));
 
     const todos: TodoResponseDto[] = [];
     await this.db.transaction(async (tx) => {
+      const resolvedTags = await this.resolveTagsByNameInTx(tx, userId, tagPool);
+      const tagsByName = new Map(
+        resolvedTags.map((resolvedTag) => [resolvedTag.name, resolvedTag]),
+      );
+
       for (const generatedTodo of normalizedTodos) {
         const id = crypto.randomUUID();
         const now = new Date();
@@ -715,12 +740,13 @@ export class TodosService {
 
     const normalizedTagIds =
       dto.tagIds !== undefined ? assertUniqueTrimmedTagIds(dto.tagIds) : undefined;
-    const resolvedTags =
-      normalizedTagIds !== undefined
-        ? await this.validateAndResolveTags(userId, normalizedTagIds)
-        : undefined;
+    let resolvedTags: TodoTagResponseDto[] | undefined;
 
     await this.db.transaction(async (tx) => {
+      if (normalizedTagIds !== undefined) {
+        resolvedTags = await this.validateAndResolveTags(tx, userId, normalizedTagIds);
+      }
+
       await tx
         .update(todo)
         .set(updateData)

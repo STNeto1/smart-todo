@@ -25,3 +25,17 @@ export async function clearUserTodoData(
   await db.delete(todo).where(eq(todo.userId, userId));
   await db.delete(tag).where(eq(tag.userId, userId));
 }
+
+export async function insertTestTag(
+  db: LibSQLDatabase<typeof schema>,
+  params: { id: string; userId: string; name: string },
+): Promise<void> {
+  const now = new Date();
+  await db.insert(tag).values({
+    id: params.id,
+    userId: params.userId,
+    name: params.name,
+    createdAt: now,
+    updatedAt: now,
+  });
+}

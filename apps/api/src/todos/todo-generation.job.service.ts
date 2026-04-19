@@ -55,6 +55,11 @@ export class TodoGenerationJobService {
       .where(eq(todoGenerationJob.id, jobRecordId));
   }
 
+  /** Removes a queued job row (e.g. compensating action when enqueue fails after insert). */
+  async deleteJobRecord(jobRecordId: string): Promise<void> {
+    await this.db.delete(todoGenerationJob).where(eq(todoGenerationJob.id, jobRecordId));
+  }
+
   async markRunning(jobRecordId: string): Promise<void> {
     await this.db
       .update(todoGenerationJob)

@@ -1,5 +1,6 @@
 import { InjectQueue } from "@nestjs/bullmq";
 import { Injectable, InternalServerErrorException } from "@nestjs/common";
+import type { Job } from "bullmq";
 import { Queue } from "bullmq";
 import {
   GenerateTodosAsyncRequestDto,
@@ -32,6 +33,10 @@ export class TodoGenerationQueueService {
     return parsed;
   }
 
+  /**
+   * Persists a queued job row, enqueues Bull work, then stores the Bull job id.
+   * If Redis enqueue or persisting `bullJobId` fails, the DB row is removed (and Bull job removed when possible) so we do not leave orphan `todo_generation_job` rows without a worker id.
+   */
   async enqueue(
     userId: string,
     request: GenerateTodosAsyncRequestDto,
@@ -46,30 +51,49 @@ export class TodoGenerationQueueService {
       request,
     );
 
-    const job = await this.queue.add(
-      TODO_GENERATION_JOB_NAME,
-      {
-        jobRecordId,
-        userId,
-      },
-      {
-        jobId: jobRecordId,
-        attempts,
-        backoff: {
-          type: "exponential",
-          delay: backoffDelay,
+    let queuedJob: Job<TodoGenerationJobPayload, GenerateTodosSyncResponseDto, string> | undefined;
+    try {
+      queuedJob = await this.queue.add(
+        TODO_GENERATION_JOB_NAME,
+        {
+          jobRecordId,
+          userId,
         },
-        removeOnComplete,
-        removeOnFail,
-      },
-    );
+        {
+          jobId: jobRecordId,
+          attempts,
+          backoff: {
+            type: "exponential",
+            delay: backoffDelay,
+          },
+          removeOnComplete,
+          removeOnFail,
+        },
+      );
 
-    const bullId = job.id?.toString();
-    if (!bullId) {
-      throw new InternalServerErrorException("Failed to enqueue generation job");
+      const bullId = queuedJob.id?.toString();
+      if (!bullId) {
+        await this.todoGenerationJobService.deleteJobRecord(jobRecordId);
+        throw new InternalServerErrorException("Failed to enqueue generation job");
+      }
+
+      try {
+        await this.todoGenerationJobService.setBullJobId(jobRecordId, bullId);
+      } catch (err) {
+        await this.todoGenerationJobService.deleteJobRecord(jobRecordId);
+        try {
+          await queuedJob.remove();
+        } catch {
+          // best-effort: drop orphaned Bull job if remove is supported
+        }
+        throw err;
+      }
+    } catch (err) {
+      if (queuedJob === undefined) {
+        await this.todoGenerationJobService.deleteJobRecord(jobRecordId);
+      }
+      throw err;
     }
-
-    await this.todoGenerationJobService.setBullJobId(jobRecordId, bullId);
 
     return {
       jobId: jobRecordId,
