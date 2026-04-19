@@ -689,10 +689,10 @@ export function TodoManager() {
           </form>
 
           <div className="rounded-3xl border-2 border-[oklch(var(--terracotta)/0.2)] bg-linear-to-br from-[oklch(var(--terracotta)/0.06)] via-[oklch(var(--terracotta)/0.02)] to-transparent relative overflow-hidden shadow-(--shadow-organic-sm)">
-            <div className="absolute top-0 right-0 w-80 h-80 bg-[oklch(var(--terracotta)/0.08)] rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-            <div className="absolute bottom-0 left-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
+            <div className="pointer-events-none absolute top-0 right-0 z-0 w-80 h-80 bg-[oklch(var(--terracotta)/0.08)] rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
+            <div className="pointer-events-none absolute bottom-0 left-0 z-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
 
-            <div className="relative p-6 pb-5 border-b border-[oklch(var(--terracotta)/0.15)]">
+            <div className="relative z-10 p-6 pb-5 border-b border-[oklch(var(--terracotta)/0.15)]">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-3 mb-1">
@@ -706,7 +706,7 @@ export function TodoManager() {
               </div>
             </div>
 
-            <div className="relative p-6 space-y-6">
+            <div className="relative z-10 p-6 space-y-6">
               {activeModelsError && (
                 <Alert variant="destructive">
                   <XCircleIcon className="size-4" />
@@ -730,14 +730,18 @@ export function TodoManager() {
                 <p className="text-xs text-muted-foreground">{aiPrompt.length}/2000 characters</p>
               </div>
 
-              <div className="space-y-3">
+              <div className="flex gap-3 justify-between">
+
+              <div className="space-y-3 flex-1">
                 <label className="text-sm font-medium text-foreground block">AI Connection</label>
                 <Select
                   value={aiConnectionId}
                   onValueChange={handleConnectionChange}
                   disabled={isGenerating || enabledConnections.length === 0}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger
+                    className={cn("bg-card shadow-sm dark:bg-card")}
+                  >
                     <SelectValue placeholder="Select connection">
                       {`${selectedConnection?.description ?? "Select connection"} - ${selectedConnection?.provider === "openai" ? "OpenAI" : "Anthropic"}`}
                     </SelectValue>
@@ -758,7 +762,7 @@ export function TodoManager() {
                 )}
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3 flex-1">
                 <label className="text-sm font-medium text-foreground block">Model</label>
                 <Select
                   value={aiModel}
@@ -770,7 +774,9 @@ export function TodoManager() {
                     selectedConnectionModels.length === 0
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger
+                    className={cn("bg-card shadow-sm dark:bg-card")}
+                  >
                     <SelectValue placeholder="Select model">
                       {aiModel && (
                         <span className="flex items-center gap-2">
@@ -804,14 +810,16 @@ export function TodoManager() {
                 )}
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3 flex-1">
                 <label className="text-sm font-medium text-foreground block">Number of Tasks</label>
                 <Select
                   value={aiCount}
                   onValueChange={(value) => setAiCount(value ?? "3")}
                   disabled={isGenerating}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger
+                    className={cn("bg-card shadow-sm dark:bg-card")}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -822,6 +830,7 @@ export function TodoManager() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
               </div>
 
               <div className="flex gap-3 pt-4">
