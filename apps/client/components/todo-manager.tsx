@@ -524,7 +524,7 @@ export function TodoManager() {
   }
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div className="min-w-0 max-w-full space-y-8 animate-fade-in">
       <div className="grid gap-5 md:grid-cols-3">
         <Card className="stagger-item">
           <CardHeader className="pb-3">
@@ -730,115 +730,114 @@ export function TodoManager() {
                 <p className="text-xs text-muted-foreground">{aiPrompt.length}/2000 characters</p>
               </div>
 
-              <div className="flex gap-3 justify-between">
-
-              <div className="space-y-3 flex-1">
-                <label className="text-sm font-medium text-foreground block">AI Connection</label>
-                <Select
-                  value={aiConnectionId}
-                  onValueChange={handleConnectionChange}
-                  disabled={isGenerating || enabledConnections.length === 0}
-                >
-                  <SelectTrigger
-                    className={cn("bg-card shadow-sm dark:bg-card")}
+              <div className="flex flex-col gap-3 md:flex-row md:justify-between">
+                <div className="min-w-0 w-full space-y-3 md:flex-1">
+                  <label className="text-sm font-medium text-foreground block">AI Connection</label>
+                  <Select
+                    value={aiConnectionId}
+                    onValueChange={handleConnectionChange}
+                    disabled={isGenerating || enabledConnections.length === 0}
                   >
-                    <SelectValue placeholder="Select connection">
-                      {`${selectedConnection?.description ?? "Select connection"} - ${selectedConnection?.provider === "openai" ? "OpenAI" : "Anthropic"}`}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {enabledConnections.map((connection: LlmConfigResponseDto) => (
-                      <SelectItem key={connection.id} value={connection.id}>
-                        {connection.description} -{" "}
-                        {connection.provider === "openai" ? "OpenAI" : "Anthropic"}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {enabledConnections.length === 0 && (
-                  <p className="text-destructive text-xs">
-                    No AI connections configured. Add one in Settings.
-                  </p>
-                )}
-              </div>
+                    <SelectTrigger
+                      className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}
+                    >
+                      <SelectValue placeholder="Select connection">
+                        {`${selectedConnection?.description ?? "Select connection"} - ${selectedConnection?.provider === "openai" ? "OpenAI" : "Anthropic"}`}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {enabledConnections.map((connection: LlmConfigResponseDto) => (
+                        <SelectItem key={connection.id} value={connection.id}>
+                          {connection.description} -{" "}
+                          {connection.provider === "openai" ? "OpenAI" : "Anthropic"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {enabledConnections.length === 0 && (
+                    <p className="text-destructive text-xs">
+                      No AI connections configured. Add one in Settings.
+                    </p>
+                  )}
+                </div>
 
-              <div className="space-y-3 flex-1">
-                <label className="text-sm font-medium text-foreground block">Model</label>
-                <Select
-                  value={aiModel}
-                  onValueChange={(value) => setAiModel(value ?? "")}
-                  disabled={
-                    isGenerating ||
-                    !aiConnectionId ||
-                    selectedConnectionStatus?.ok !== true ||
-                    selectedConnectionModels.length === 0
-                  }
-                >
-                  <SelectTrigger
-                    className={cn("bg-card shadow-sm dark:bg-card")}
+                <div className="min-w-0 w-full space-y-3 md:flex-1">
+                  <label className="text-sm font-medium text-foreground block">Model</label>
+                  <Select
+                    value={aiModel}
+                    onValueChange={(value) => setAiModel(value ?? "")}
+                    disabled={
+                      isGenerating ||
+                      !aiConnectionId ||
+                      selectedConnectionStatus?.ok !== true ||
+                      selectedConnectionModels.length === 0
+                    }
                   >
-                    <SelectValue placeholder="Select model">
-                      {aiModel && (
-                        <span className="flex items-center gap-2">
-                          {formatModelName(aiModel)}
-                          {isRecommendedModel(aiModel) && (
-                            <Badge variant="secondary" className="text-xs px-1.5 py-0">
-                              ⭐
-                            </Badge>
-                          )}
-                        </span>
-                      )}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectedConnectionModels.map((modelName) => (
-                      <SelectItem key={modelName} value={modelName}>
-                        <span className="flex items-center gap-2">
-                          {formatModelName(modelName)}
-                          {isRecommendedModel(modelName) && (
-                            <span className="text-xs opacity-70">⭐</span>
-                          )}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {aiConnectionId && selectedConnectionStatus?.ok === false && (
-                  <p className="text-destructive text-xs">
-                    {selectedConnectionStatus.error ?? "Unable to list models"}
-                  </p>
-                )}
-              </div>
+                    <SelectTrigger
+                      className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}
+                    >
+                      <SelectValue placeholder="Select model">
+                        {aiModel && (
+                          <span className="flex min-w-0 items-center gap-2">
+                            {formatModelName(aiModel)}
+                            {isRecommendedModel(aiModel) && (
+                              <Badge variant="secondary" className="text-xs px-1.5 py-0">
+                                ⭐
+                              </Badge>
+                            )}
+                          </span>
+                        )}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectedConnectionModels.map((modelName) => (
+                        <SelectItem key={modelName} value={modelName}>
+                          <span className="flex items-center gap-2">
+                            {formatModelName(modelName)}
+                            {isRecommendedModel(modelName) && (
+                              <span className="text-xs opacity-70">⭐</span>
+                            )}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {aiConnectionId && selectedConnectionStatus?.ok === false && (
+                    <p className="text-destructive text-xs">
+                      {selectedConnectionStatus.error ?? "Unable to list models"}
+                    </p>
+                  )}
+                </div>
 
-              <div className="space-y-3 flex-1">
-                <label className="text-sm font-medium text-foreground block">Number of Tasks</label>
-                <Select
-                  value={aiCount}
-                  onValueChange={(value) => setAiCount(value ?? "3")}
-                  disabled={isGenerating}
-                >
-                  <SelectTrigger
-                    className={cn("bg-card shadow-sm dark:bg-card")}
+                <div className="min-w-0 w-full space-y-3 md:flex-1">
+                  <label className="text-sm font-medium text-foreground block">Number of Tasks</label>
+                  <Select
+                    value={aiCount}
+                    onValueChange={(value) => setAiCount(value ?? "3")}
+                    disabled={isGenerating}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                      <SelectItem key={num} value={String(num)}>
-                        {num} {num === 1 ? "task" : "tasks"}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                    <SelectTrigger
+                      className={cn("min-w-0 w-full bg-card shadow-sm dark:bg-card")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                        <SelectItem key={num} value={String(num)}>
+                          {num} {num === 1 ? "task" : "tasks"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              <div className="flex gap-3 pt-4">
+              <div className="flex flex-col gap-3 pt-4 sm:flex-row">
                 <Button
                   onClick={handleGenerateAsync}
                   disabled={!canGenerateSync}
                   size="lg"
-                  className="flex-3 gap-2 h-14"
+                  className="h-14 w-full gap-2 sm:basis-0 sm:grow-3"
                 >
                   {generateAsyncMutation.isPending ? (
                     <>
@@ -857,7 +856,7 @@ export function TodoManager() {
                   disabled={!canGenerateSync}
                   variant="outline"
                   size="lg"
-                  className="flex-2 gap-2 h-14"
+                  className="h-14 w-full gap-2 sm:basis-0 sm:grow-2"
                 >
                   {generateSyncMutation.isPending ? (
                     <>
@@ -955,16 +954,29 @@ export function TodoManager() {
                     key={`${todo.id}-${todo.isCompleted}`}
                     defaultOpen={!todo.isCompleted}
                   >
-                    <div className="rounded-2xl border-2 bg-card p-6 space-y-4 transition-all duration-(--timing-normal) ease-(--easing-smooth) hover:shadow-(--shadow-organic-md) hover:border-accent/30 animate-slide-up">
-                      <div className="flex items-start gap-4">
-                        <Checkbox
-                          checked={todo.isCompleted}
-                          onCheckedChange={(value) => handleToggleCompleted(todo, !!value)}
-                          disabled={isMutating}
-                          aria-label={`Mark ${todo.title} as complete`}
-                        />
+                    <div className="rounded-2xl border-2 bg-card p-4 space-y-4 transition-all duration-(--timing-normal) ease-(--easing-smooth) hover:shadow-(--shadow-organic-md) hover:border-accent/30 animate-slide-up sm:p-6">
+                      <div className="flex gap-3 sm:gap-4">
+                        <div className="flex shrink-0 flex-col items-center gap-1.5 pt-0.5">
+                          <Checkbox
+                            checked={todo.isCompleted}
+                            onCheckedChange={(value) => handleToggleCompleted(todo, !!value)}
+                            disabled={isMutating}
+                            aria-label={`Mark ${todo.title} as complete`}
+                          />
+                          {!isEditing ? (
+                            <CollapsibleTrigger
+                              className={cn(
+                                buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                                "shrink-0 transition-transform data-open:rotate-180",
+                              )}
+                              aria-label="Toggle task details"
+                            >
+                              <ChevronDownIcon className="size-4" />
+                            </CollapsibleTrigger>
+                          ) : null}
+                        </div>
 
-                        <div className="flex-1 space-y-4">
+                        <div className="min-w-0 flex-1 space-y-4">
                           {isEditing ? (
                             <form
                               className="space-y-4"
@@ -1051,41 +1063,31 @@ export function TodoManager() {
                             </form>
                           ) : (
                             <>
-                              <div className="space-y-3">
-                                <div className="flex items-center gap-3">
-                                  <CollapsibleTrigger
+                              <div className="min-w-0 space-y-2">
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
+                                  <p
                                     className={cn(
-                                      buttonVariants({ variant: "ghost", size: "icon-sm" }),
-                                      "shrink-0 transition-transform data-open:rotate-180",
+                                      "min-w-0 max-w-full wrap-break-word text-base leading-relaxed",
+                                      todo.isCompleted
+                                        ? "text-muted-foreground line-through"
+                                        : "text-foreground",
                                     )}
                                   >
-                                    <ChevronDownIcon className="size-4" />
-                                  </CollapsibleTrigger>
-                                  <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-                                    <p
-                                      className={cn(
-                                        "text-base leading-relaxed",
-                                        todo.isCompleted
-                                          ? "text-muted-foreground line-through"
-                                          : "text-foreground",
-                                      )}
-                                    >
-                                      {todo.title}
-                                    </p>
-                                    <Badge
-                                      variant={
-                                        todo.generationSource === "ai" ? "default" : "outline"
-                                      }
-                                    >
-                                      {todo.generationSource === "ai" && (
-                                        <SparklesIcon className="size-3" />
-                                      )}
-                                      {sourceLabel(todo.generationSource)}
-                                    </Badge>
-                                  </div>
+                                    {todo.title}
+                                  </p>
+                                  <Badge
+                                    variant={
+                                      todo.generationSource === "ai" ? "default" : "outline"
+                                    }
+                                  >
+                                    {todo.generationSource === "ai" && (
+                                      <SparklesIcon className="size-3" />
+                                    )}
+                                    {sourceLabel(todo.generationSource)}
+                                  </Badge>
                                 </div>
-                                <CollapsibleContent>
-                                  <div className="space-y-3 pt-2">
+                                <CollapsibleContent className="min-w-0">
+                                  <div className="min-w-0 space-y-2 pt-1">
                                     <div className="flex flex-wrap gap-2">
                                       {todo.tags.length === 0 ? (
                                         <span className="text-muted-foreground text-xs">
@@ -1104,10 +1106,10 @@ export function TodoManager() {
                                     </p>
                                   </div>
 
-                                  <div className="space-y-4 rounded-2xl border bg-muted/30 p-5 mt-4">
-                                    <div className="flex items-center justify-between">
+                                  <div className="mt-2 min-w-0 space-y-3 rounded-2xl border bg-muted/30 px-3 py-3 sm:p-5">
+                                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
                                       <p className="text-sm font-semibold">Comments</p>
-                                      <span className="text-muted-foreground text-xs font-medium">
+                                      <span className="text-muted-foreground text-xs font-medium tabular-nums">
                                         {todo.comments.length} total
                                       </span>
                                     </div>
@@ -1117,7 +1119,7 @@ export function TodoManager() {
                                         No comments yet.
                                       </p>
                                     ) : (
-                                      <div className="space-y-2">
+                                      <div className="min-w-0 space-y-2">
                                         {todo.comments.map((comment) => {
                                           const isEditingComment =
                                             editingComment?.todoId === todo.id &&
@@ -1128,7 +1130,7 @@ export function TodoManager() {
                                           return (
                                             <div
                                               key={comment.id}
-                                              className="rounded-xl border bg-background p-3 space-y-3 shadow-(--shadow-organic-sm)"
+                                              className="flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-2.5 shadow-(--shadow-organic-sm) sm:p-3"
                                             >
                                               {isEditingComment ? (
                                                 <>
@@ -1140,7 +1142,7 @@ export function TodoManager() {
                                                     maxLength={MAX_TODO_COMMENT_LENGTH}
                                                     disabled={isMutating}
                                                   />
-                                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                                  <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:items-center sm:justify-between">
                                                     <Select
                                                       value={editingCommentSource}
                                                       onValueChange={(value) =>
@@ -1160,7 +1162,7 @@ export function TodoManager() {
                                                         <SelectItem value="ai">AI</SelectItem>
                                                       </SelectContent>
                                                     </Select>
-                                                    <div className="flex items-center gap-2 justify-end">
+                                                    <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
                                                       <Button
                                                         size="sm"
                                                         onClick={() => handleUpdateComment(todo)}
@@ -1183,32 +1185,34 @@ export function TodoManager() {
                                                 </>
                                               ) : (
                                                 <>
-                                                  <div className="flex items-center gap-2">
+                                                  <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-1">
                                                     <Badge
                                                       variant={
                                                         comment.generationSource === "ai"
                                                           ? "default"
                                                           : "outline"
                                                       }
+                                                      className="w-fit shrink-0"
                                                     >
                                                       {comment.generationSource === "ai" && (
                                                         <SparklesIcon className="size-3" />
                                                       )}
                                                       {sourceLabel(comment.generationSource)}
                                                     </Badge>
-                                                    <span className="text-muted-foreground text-xs">
+                                                    <span className="text-muted-foreground text-xs tabular-nums">
                                                       {new Date(
                                                         comment.createdAt,
                                                       ).toLocaleDateString()}
                                                     </span>
                                                   </div>
-                                                  <p className="text-sm whitespace-pre-wrap">
+                                                  <p className="min-w-0 wrap-break-word text-sm whitespace-pre-wrap">
                                                     {comment.content}
                                                   </p>
-                                                  <div className="flex items-center gap-2 justify-end">
+                                                  <div className="flex flex-wrap items-center justify-start gap-2">
                                                     <Button
                                                       size="sm"
                                                       variant="outline"
+                                                      className="touch-manipulation"
                                                       onClick={() =>
                                                         startEditingComment(todo.id, comment)
                                                       }
@@ -1220,6 +1224,7 @@ export function TodoManager() {
                                                     <Button
                                                       size="sm"
                                                       variant="destructive"
+                                                      className="touch-manipulation"
                                                       onClick={() =>
                                                         handleDeleteComment(todo, comment)
                                                       }
@@ -1271,7 +1276,7 @@ export function TodoManager() {
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-2 justify-end pt-2 border-t">
+                                  <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-2">
                                     <Button
                                       size="sm"
                                       variant="outline"
