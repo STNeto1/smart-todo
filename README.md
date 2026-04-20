@@ -103,7 +103,3 @@ Estas variáveis **são ignoradas quando `NODE_ENV=production`**. Com *always*, 
 | `pnpm build`   | Build de todos os pacotes |
 | `pnpm test`    | Testes nos pacotes que definem o script |
 | `pnpm lint`    | Lint nos pacotes |
-
----
-
-Entrega alinhada ao desafio **Sinky** (Smart To-Do com IA): instruções de execução e decisões técnicas documentadas para revisão pragmática.
